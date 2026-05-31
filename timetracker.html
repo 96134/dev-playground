@@ -1,0 +1,1723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Time Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Inter', sans-serif;
+  background: #0d0610;
+  color: #e0e0e0;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  overflow-x: hidden;
+}
+
+#stars-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: radial-gradient(ellipse at 30% 20%, rgba(240, 125, 160, 0.05) 0%, transparent 50%),
+              radial-gradient(ellipse at 70% 80%, rgba(254, 186, 207, 0.04) 0%, transparent 50%),
+              radial-gradient(ellipse at 50% 50%, rgba(254, 186, 207, 0.025) 0%, transparent 50%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── Dashboard Grid ── */
+.dashboard {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  max-width: 1500px;
+  width: 100%;
+  position: relative;
+  z-index: 1;
+  transition: grid-template-columns 0.4s cubic-bezier(0.4, 0, 0.2, 1), gap 0.4s ease;
+}
+
+.dashboard.focused {
+  grid-template-columns: 180px 1fr 180px;
+  gap: 14px;
+}
+
+/* ── Card ── */
+.card {
+  background: rgba(255, 255, 255, 0.03);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 24px;
+  padding: 32px 28px;
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  order: 2;
+}
+
+.card.order-left { order: 1; }
+.card.order-right { order: 3; }
+
+.card:hover {
+  border-color: rgba(254, 186, 207, 0.25);
+  box-shadow: 0 8px 32px rgba(254, 186, 207, 0.08);
+}
+
+.card.focus {
+  border-color: rgba(254, 186, 207, 0.4);
+  box-shadow: 0 0 60px rgba(254, 186, 207, 0.12);
+  cursor: default;
+  padding: 40px 36px;
+}
+
+.card h2 {
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: #febacf;
+  margin-bottom: 22px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: font-size 0.4s ease;
+}
+
+.card h2 .back-hint {
+  font-size: 0.65rem;
+  font-weight: 400;
+  color: #6b7280;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  margin-left: auto;
+}
+
+.card.focus h2 .back-hint {
+  opacity: 1;
+}
+
+/* ── Collapsible zones ── */
+.card .full-only {
+  transition: opacity 0.3s ease, max-height 0.4s ease;
+}
+
+.card.compact .full-only {
+  opacity: 0;
+  max-height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+}
+
+.card.compact h2 {
+  font-size: 0.6rem;
+  margin-bottom: 10px;
+  letter-spacing: 0.08em;
+}
+
+.card.compact {
+  padding: 16px 10px;
+  align-items: center;
+  justify-content: center;
+  min-height: auto;
+}
+
+/* ══════════════════════════════════════ */
+/*  Clock Panel — Nixie Tube Style      */
+/* ══════════════════════════════════════ */
+#clock-panel {
+  align-items: center;
+  justify-content: center;
+  min-height: 340px;
+}
+
+.nixie-tube {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 36px;
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(254, 186, 207, 0.18);
+  box-shadow:
+    inset 0 0 60px rgba(0, 0, 0, 0.6),
+    0 0 20px rgba(254, 186, 207, 0.06),
+    0 0 4px rgba(254, 186, 207, 0.15);
+  overflow: hidden;
+}
+
+/* Glass tube reflection */
+.nixie-tube::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 10%;
+  right: 10%;
+  height: 40%;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.03), transparent);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.nixie-digits {
+  font-size: 4rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+  font-family: 'Courier New', 'Inter', monospace;
+  color: #febacf;
+  text-shadow:
+    0 0 4px #fda8c4,
+    0 0 8px #fc95b5,
+    0 0 18px #f07da0,
+    0 0 35px #e06d90,
+    0 0 60px #d05d80,
+    0 0 90px #b04d70;
+  animation: nixie-flicker 4s infinite;
+  transition: font-size 0.4s ease;
+}
+
+@keyframes nixie-flicker {
+  0%, 100% { opacity: 1; }
+  1% { opacity: 0.95; }
+  2% { opacity: 1; }
+  3% { opacity: 0.97; }
+  4% { opacity: 1; }
+  27% { opacity: 1; }
+  27.5% { opacity: 0.92; }
+  28% { opacity: 1; }
+  52% { opacity: 1; }
+  52.3% { opacity: 0.94; }
+  52.6% { opacity: 1; }
+  78% { opacity: 1; }
+  78.2% { opacity: 0.96; }
+  78.5% { opacity: 1; }
+}
+
+#clock-date {
+  font-size: 1.1rem;
+  color: #9b7b8b;
+  margin-top: 14px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+
+.card.compact .nixie-digits {
+  font-size: 1.5rem;
+  text-shadow:
+    0 0 3px #fda8c4,
+    0 0 6px #f07da0,
+    0 0 15px #d05d80;
+}
+.card.compact .nixie-tube {
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+.card.compact #clock-date {
+  font-size: 0.6rem;
+  margin-top: 6px;
+}
+.card.focus .nixie-digits {
+  font-size: 5.5rem;
+  text-shadow:
+    0 0 5px #fda8c4,
+    0 0 10px #fc95b5,
+    0 0 22px #f07da0,
+    0 0 45px #e06d90,
+    0 0 75px #d05d80,
+    0 0 110px #b04d70;
+}
+.card.focus .nixie-tube {
+  padding: 28px 50px;
+  box-shadow:
+    inset 0 0 80px rgba(0, 0, 0, 0.7),
+    0 0 30px rgba(254, 186, 207, 0.08),
+    0 0 6px rgba(254, 186, 207, 0.25);
+}
+.card.focus #clock-date {
+  font-size: 1.4rem;
+}
+
+/* ══════════════════════════════════════ */
+/*  Timer Panel                         */
+/* ══════════════════════════════════════ */
+#timer-panel {
+  align-items: center;
+}
+
+.timer-ring-container {
+  position: relative;
+  width: 280px;
+  height: 280px;
+  margin-bottom: 16px;
+  transition: width 0.4s ease, height 0.4s ease;
+}
+
+.timer-ring-container svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.card.compact .timer-ring-container {
+  width: 100px;
+  height: 100px;
+  margin-bottom: 8px;
+}
+
+.card.focus .timer-ring-container {
+  width: 340px;
+  height: 340px;
+}
+
+.timer-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.timer-presets button {
+  padding: 7px 14px;
+  font-size: 0.82rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: #c0c0c0;
+  cursor: pointer;
+  font-family: 'Inter', sans-serif;
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+
+.timer-presets button:hover {
+  background: rgba(254, 186, 207, 0.15);
+  border-color: rgba(254, 186, 207, 0.3);
+  color: #e0e0e0;
+}
+
+.timer-presets button.active {
+  background: rgba(254, 186, 207, 0.25);
+  border-color: rgba(254, 186, 207, 0.5);
+  color: #fdd4e0;
+}
+
+.custom-minutes {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.custom-minutes input {
+  width: 70px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e0e0e0;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.85rem;
+  text-align: center;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.custom-minutes input:focus {
+  border-color: rgba(254, 186, 207, 0.4);
+}
+
+.custom-minutes span {
+  font-size: 0.8rem;
+  color: #9ca3af;
+}
+
+.timer-controls {
+  display: flex;
+  gap: 10px;
+}
+
+/* ── Buttons ── */
+.btn {
+  padding: 11px 24px;
+  border-radius: 10px;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  transition: all 0.15s ease;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #f07da0, #febacf);
+  color: #fff;
+}
+
+.btn-primary:hover {
+  background: linear-gradient(135deg, #e06d90, #febacf);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 16px rgba(254, 186, 207, 0.3);
+}
+
+.btn-secondary {
+  background: rgba(255, 255, 255, 0.06);
+  color: #c0c0c0;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #e0e0e0;
+}
+
+.btn-danger {
+  background: rgba(239, 68, 68, 0.15);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.2);
+}
+
+.btn-danger:hover {
+  background: rgba(239, 68, 68, 0.25);
+  color: #fecaca;
+}
+
+.btn-sm {
+  padding: 6px 14px;
+  font-size: 0.75rem;
+  border-radius: 6px;
+}
+
+/* ══════════════════════════════════════ */
+/*  Tracker Panel — Neon Sign Style     */
+/* ══════════════════════════════════════ */
+#tracker-panel {
+  /* uses flex column from .card */
+}
+
+.tracker-time {
+  text-align: center;
+  margin-bottom: 14px;
+}
+
+.neon-sign {
+  display: inline-block;
+  padding: 14px 32px;
+  border-radius: 14px;
+  background: rgba(20, 0, 10, 0.5);
+  border: 1px solid rgba(254, 186, 207, 0.12);
+  box-shadow:
+    inset 0 0 40px rgba(20, 0, 10, 0.5),
+    0 0 16px rgba(254, 186, 207, 0.06),
+    0 0 4px rgba(254, 186, 207, 0.15);
+}
+
+.tracker-elapsed {
+  font-size: 2.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  font-family: 'Courier New', 'Inter', monospace;
+  color: #febacf;
+  text-shadow:
+    0 0 5px #fda8c4,
+    0 0 10px #fc95b5,
+    0 0 20px #f07da0,
+    0 0 40px #e06d90,
+    0 0 60px #d05d80,
+    0 0 80px #b04d70;
+  animation: neon-pulse 3s ease-in-out infinite;
+  transition: font-size 0.4s ease;
+}
+
+@keyframes neon-pulse {
+  0%, 100% {
+    text-shadow:
+      0 0 5px #fda8c4,
+      0 0 10px #fc95b5,
+      0 0 20px #f07da0,
+      0 0 40px #e06d90,
+      0 0 60px #d05d80,
+      0 0 80px #b04d70;
+  }
+  50% {
+    text-shadow:
+      0 0 6px #fda8c4,
+      0 0 14px #fc95b5,
+      0 0 28px #f07da0,
+      0 0 50px #e06d90,
+      0 0 75px #d05d80,
+      0 0 100px #b04d70;
+  }
+}
+
+.card.compact .tracker-elapsed {
+  font-size: 1.3rem;
+  text-shadow:
+    0 0 3px #fda8c4,
+    0 0 6px #f07da0,
+    0 0 14px #d05d80;
+}
+.card.compact .neon-sign {
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+.card.focus .tracker-elapsed {
+  font-size: 3.6rem;
+  text-shadow:
+    0 0 6px #fda8c4,
+    0 0 14px #fc95b5,
+    0 0 28px #f07da0,
+    0 0 50px #e06d90,
+    0 0 80px #d05d80,
+    0 0 110px #b04d70;
+}
+.card.focus .neon-sign {
+  padding: 20px 44px;
+  box-shadow:
+    inset 0 0 60px rgba(20, 0, 10, 0.6),
+    0 0 24px rgba(254, 186, 207, 0.08),
+    0 0 6px rgba(254, 186, 207, 0.2);
+}
+
+.tracker-status {
+  font-size: 0.75rem;
+  color: #9ca3af;
+  margin-top: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.tracker-status.running { color: #34d399; }
+.tracker-status.stopped { color: #f87171; }
+
+.tracker-controls {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.tracker-stats {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.stat-box {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 10px;
+  padding: 14px 12px;
+  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.stat-value {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #fdd4e0;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-label {
+  font-size: 0.65rem;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-top: 3px;
+}
+
+.session-history {
+  flex: 1;
+  overflow-y: auto;
+  max-height: 420px;
+}
+
+.session-history h3 {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #6b7280;
+  margin-bottom: 10px;
+}
+
+.session-history table {
+  width: 100%;
+  font-size: 0.75rem;
+  border-collapse: collapse;
+}
+
+.session-history th {
+  text-align: left;
+  color: #6b7280;
+  font-weight: 500;
+  padding: 6px 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.session-history td {
+  padding: 6px 4px;
+  color: #9ca3af;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+}
+
+.session-history tr:hover td {
+  color: #d0d0d0;
+}
+
+.clear-history {
+  margin-top: 12px;
+  text-align: right;
+}
+
+/* ── Responsive ── */
+@media (max-width: 900px) {
+  .dashboard,
+  .dashboard.focused {
+    grid-template-columns: 1fr;
+    max-width: 500px;
+  }
+  .card.compact .full-only {
+    opacity: 1;
+    max-height: none;
+    overflow: visible;
+  }
+  .card.compact {
+    padding: 24px 20px;
+    align-items: stretch;
+  }
+  .card.compact #clock-time { font-size: 2.5rem; }
+  .card.compact .timer-ring-container { width: 140px; height: 140px; }
+  .card.compact .tracker-elapsed { font-size: 2rem; }
+}
+
+/* ── RPG Death Overlay ── */
+#particle-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+#particle-canvas.active {
+  opacity: 1;
+}
+
+.death-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.8s ease 1.5s;
+}
+
+.death-overlay.active {
+  opacity: 1;
+  pointer-events: all;
+}
+
+.death-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center,
+    rgba(139, 0, 0, 0.1) 0%,
+    rgba(180, 0, 0, 0.35) 25%,
+    rgba(160, 0, 0, 0.55) 50%,
+    rgba(100, 0, 0, 0.75) 70%,
+    rgba(40, 0, 0, 0.9) 85%,
+    rgba(20, 0, 0, 0.95) 100%);
+  animation: death-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes death-pulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.3) saturate(1.5); }
+}
+
+.death-scanlines {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 0, 0, 0.15) 2px,
+    rgba(0, 0, 0, 0.15) 4px
+  );
+  pointer-events: none;
+}
+
+.death-text {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 5rem;
+  font-weight: 900;
+  font-family: 'Inter', sans-serif;
+  color: #cc0000;
+  text-align: center;
+  text-shadow:
+    0 0 20px #ff0000,
+    0 0 40px #cc0000,
+    0 0 80px #990000,
+    0 0 120px #660000,
+    0 0 200px #330000;
+  letter-spacing: 0.15em;
+  animation: death-text-glow 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes death-text-glow {
+  0% {
+    text-shadow:
+      0 0 20px #ff0000,
+      0 0 40px #cc0000,
+      0 0 80px #990000,
+      0 0 120px #660000,
+      0 0 200px #330000;
+  }
+  100% {
+    text-shadow:
+      0 0 30px #ff3333,
+      0 0 60px #ff0000,
+      0 0 100px #cc0000,
+      0 0 160px #990000,
+      0 0 240px #660000;
+  }
+}
+
+.death-subtitle {
+  position: absolute;
+  top: 62%;
+  left: 50%;
+  transform: translate(-50%, 0);
+  font-size: 1.2rem;
+  font-weight: 600;
+  font-family: 'Inter', sans-serif;
+  color: rgba(255, 100, 100, 0.8);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  animation: death-subtitle-fade 2s ease-in-out infinite;
+}
+
+@keyframes death-subtitle-fade {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.9; }
+}
+
+/* Screen shake */
+.death-overlay.active .death-shake {
+  animation: screen-shake 0.6s ease-out;
+}
+
+@keyframes card-shake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-3px, 2px); }
+  40% { transform: translate(2px, -1px); }
+  60% { transform: translate(-1px, -2px); }
+  80% { transform: translate(1px, 1px); }
+}
+
+@keyframes screen-shake {
+  0%, 100% { transform: translate(0, 0); }
+  5% { transform: translate(-8px, 3px); }
+  10% { transform: translate(6px, -4px); }
+  15% { transform: translate(-4px, -2px); }
+  20% { transform: translate(5px, 3px); }
+  25% { transform: translate(-2px, -1px); }
+  30% { transform: translate(3px, 2px); }
+  35% { transform: translate(-1px, 0); }
+  40% { transform: translate(1px, -1px); }
+  100% { transform: translate(0, 0); }
+}
+
+/* Card shake on death */
+.death-card-shake {
+  animation: card-shake 0.15s ease-out;
+}
+</style>
+</head>
+<body>
+
+<canvas id="stars-canvas"></canvas>
+
+<div class="dashboard" id="dashboard">
+
+  <!-- Clock Panel -->
+  <div id="clock-panel" class="card" data-panel="clock">
+    <h2>Clock <span class="back-hint">click to collapse</span></h2>
+    <div class="nixie-tube">
+      <div class="nixie-digits" id="clock-time">00:00:00</div>
+    </div>
+    <div id="clock-date" class="full-only">Loading...</div>
+  </div>
+
+  <!-- Timer Panel -->
+  <div id="timer-panel" class="card" data-panel="timer">
+    <h2>Countdown <span class="back-hint">click to collapse</span></h2>
+    <div class="timer-ring-container">
+      <svg viewBox="0 0 300 300">
+        <!-- Outer bezel ring -->
+        <circle cx="150" cy="150" r="142" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="10"/>
+        <circle cx="150" cy="150" r="136" fill="none" stroke="rgba(254,186,207,0.2)" stroke-width="1.5"/>
+
+        <!-- Dial face -->
+        <circle cx="150" cy="150" r="134" fill="rgba(0,0,0,0.35)"/>
+
+        <!-- Minor ticks: 60 marks -->
+        <circle cx="150" cy="150" r="128" fill="none"
+          stroke="rgba(255,255,255,0.25)" stroke-width="1.5"
+          stroke-dasharray="2.5 10.904"/>
+
+        <!-- Major ticks: 12 marks every 5 seconds -->
+        <circle cx="150" cy="150" r="128" fill="none"
+          stroke="rgba(255,255,255,0.55)" stroke-width="3"
+          stroke-dasharray="5 62.021"/>
+
+        <!-- Dial numbers (every 5 seconds) -->
+        <g fill="rgba(255,255,255,0.45)" font-size="13" font-family="'Inter',sans-serif" text-anchor="middle" dominant-baseline="central">
+          <text x="150" y="38">60</text>
+          <text x="202" y="63">5</text>
+          <text x="239" y="100">10</text>
+          <text x="262" y="150">15</text>
+          <text x="239" y="200">20</text>
+          <text x="202" y="239">25</text>
+          <text x="150" y="264">30</text>
+          <text x="98" y="239">35</text>
+          <text x="61" y="200">40</text>
+          <text x="38" y="150">45</text>
+          <text x="61" y="100">50</text>
+          <text x="98" y="63">55</text>
+        </g>
+
+        <!-- Sub-dial (minutes) at 6 o'clock -->
+        <circle cx="150" cy="195" r="38" fill="rgba(0,0,0,0.5)" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>
+        <circle cx="150" cy="195" r="34" fill="none"
+          stroke="rgba(255,255,255,0.2)" stroke-width="1.2"
+          stroke-dasharray="2 15.802"/>
+        <text x="150" y="174" fill="rgba(255,255,255,0.3)" font-size="7" font-family="'Inter',sans-serif" text-anchor="middle">MIN</text>
+
+        <!-- Sub-dial minute hand -->
+        <line id="minute-sub-hand" x1="150" y1="195" x2="150" y2="165"
+          stroke="rgba(255,255,255,0.8)" stroke-width="1.8" stroke-linecap="round"/>
+        <circle cx="150" cy="195" r="3.5" fill="rgba(255,255,255,0.6)"/>
+
+        <!-- Main second hand + counterweight -->
+        <line id="second-hand" x1="150" y1="162" x2="150" y2="42"
+          stroke="#f07da0" stroke-width="2" stroke-linecap="round"/>
+        <line id="second-hand-tail" x1="150" y1="162" x2="150" y2="150"
+          stroke="#f07da0" stroke-width="2" stroke-linecap="round" style="display:none"/>
+        <circle cx="150" cy="150" r="7" fill="#d05d80"/>
+
+        <!-- Digital time display window in center -->
+        <rect x="117" y="142" width="66" height="28" rx="5"
+          fill="rgba(0,0,0,0.7)" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+        <text id="timer-display" x="150" y="160"
+          fill="#e0e0e0" font-size="14" font-family="'Courier New',monospace"
+          font-weight="700" text-anchor="middle" dominant-baseline="central">00:00</text>
+      </svg>
+    </div>
+
+    <div class="full-only">
+      <div class="timer-presets" id="timer-presets">
+        <button data-minutes="1">1m</button>
+        <button data-minutes="3">3m</button>
+        <button data-minutes="5">5m</button>
+        <button data-minutes="10">10m</button>
+        <button data-minutes="15">15m</button>
+        <button data-minutes="25">25m</button>
+        <button data-minutes="30">30m</button>
+        <button data-minutes="60">60m</button>
+      </div>
+
+      <div class="custom-minutes">
+        <input type="number" id="custom-minutes" placeholder="Custom" min="1" max="1440">
+        <span>min</span>
+      </div>
+
+      <div class="timer-controls">
+        <button class="btn btn-primary" id="timer-start">Start</button>
+        <button class="btn btn-secondary" id="timer-pause">Pause</button>
+        <button class="btn btn-secondary" id="timer-reset">Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tracker Panel -->
+  <div id="tracker-panel" class="card" data-panel="tracker">
+    <h2>Record <span class="back-hint">click to collapse</span></h2>
+
+    <div class="tracker-time">
+      <div class="neon-sign">
+        <div class="tracker-elapsed">00:00:00</div>
+      </div>
+      <div class="tracker-status stopped">Stopped</div>
+    </div>
+
+    <div class="tracker-controls">
+      <button class="btn btn-primary" id="tracker-toggle">Start</button>
+    </div>
+
+    <div class="full-only">
+      <div class="tracker-stats">
+        <div class="stat-box">
+          <div class="stat-value" id="stat-today">0h 0m</div>
+          <div class="stat-label">Today</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="stat-week">0h 0m</div>
+          <div class="stat-label">This Week</div>
+        </div>
+      </div>
+
+      <div class="session-history">
+        <h3>Session History</h3>
+        <table>
+          <thead>
+            <tr><th>Date</th><th>Start</th><th>End</th><th>Duration</th></tr>
+          </thead>
+          <tbody id="history-body"></tbody>
+        </table>
+        <div class="clear-history">
+          <button class="btn btn-danger btn-sm" id="clear-history">Clear History</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- RPG Death Overlay -->
+<canvas id="particle-canvas"></canvas>
+<div class="death-overlay" id="death-overlay">
+  <div class="death-shake">
+    <div class="death-vignette"></div>
+    <div class="death-scanlines"></div>
+    <div class="death-text">TIME'S UP</div>
+    <div class="death-subtitle">click to continue</div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+//  Starry Sky Background
+// ═══════════════════════════════════════════
+(function () {
+  var canvas = document.getElementById('stars-canvas');
+  var ctx = canvas.getContext('2d');
+  var stars = [];
+  var STAR_COUNT = 200;
+  var w, h;
+
+  function resize() {
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+  }
+
+  function createStars() {
+    stars = [];
+    for (var i = 0; i < STAR_COUNT; i++) {
+      stars.push({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: Math.random() * 1.8 + 0.3,
+        baseAlpha: Math.random() * 0.5 + 0.3,
+        alpha: 0,
+        twinkleSpeed: Math.random() * 0.015 + 0.005,
+        twinkleOffset: Math.random() * Math.PI * 2
+      });
+    }
+  }
+
+  function drawStars(timestamp) {
+    ctx.clearRect(0, 0, w, h);
+    for (var i = 0; i < stars.length; i++) {
+      var s = stars[i];
+      s.alpha = s.baseAlpha + Math.sin(timestamp * s.twinkleSpeed + s.twinkleOffset) * 0.25;
+      if (s.alpha < 0.1) s.alpha = 0.1;
+      if (s.alpha > 0.9) s.alpha = 0.9;
+
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 220, 235, ' + s.alpha + ')';
+      ctx.fill();
+
+      // Occasional glow for brighter stars
+      if (s.r > 1.2 && s.alpha > 0.6) {
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r * 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 190, 210, ' + (s.alpha * 0.12) + ')';
+        ctx.fill();
+      }
+    }
+  }
+
+  function animate(timestamp) {
+    drawStars(timestamp);
+    requestAnimationFrame(animate);
+  }
+
+  resize();
+  createStars();
+  requestAnimationFrame(animate);
+
+  window.addEventListener('resize', function () {
+    resize();
+    createStars();
+  });
+})();
+
+// ── DOM refs ──
+var dashboard = document.getElementById('dashboard');
+var clockTime = document.getElementById('clock-time');
+var clockDate = document.getElementById('clock-date');
+var timerDisplay = document.getElementById('timer-display');
+var secondHand = document.getElementById('second-hand');
+var secondHandTail = document.getElementById('second-hand-tail');
+var minuteSubHand = document.getElementById('minute-sub-hand');
+var timerStartBtn = document.getElementById('timer-start');
+var timerPauseBtn = document.getElementById('timer-pause');
+var timerResetBtn = document.getElementById('timer-reset');
+var customInput = document.getElementById('custom-minutes');
+var presetBtns = document.getElementById('timer-presets');
+var trackerToggle = document.getElementById('tracker-toggle');
+var trackerElapsed = document.querySelector('.tracker-elapsed');
+var trackerStatus = document.querySelector('.tracker-status');
+var historyBody = document.getElementById('history-body');
+var statToday = document.getElementById('stat-today');
+var statWeek = document.getElementById('stat-week');
+var cards = document.querySelectorAll('.card');
+
+var STORAGE_KEY = 'timetracker_sessions';
+
+// ── Focus / Expand Logic ──
+var focusedPanel = null; // 'clock' | 'timer' | 'tracker' | null
+
+// Layout order mapping: when panel X is focused, which goes left/right
+var orderMap = {
+  clock:  { clock: 'center', timer: 'right',  tracker: 'left' },
+  timer:  { clock: 'left',   timer: 'center', tracker: 'right' },
+  tracker:{ clock: 'right',  timer: 'left',   tracker: 'center' }
+};
+
+function applyOrder(panelName) {
+  var map = orderMap[panelName];
+  cards.forEach(function (card) {
+    var name = card.dataset.panel;
+    card.classList.remove('order-left', 'order-right');
+    if (map[name] === 'left')  card.classList.add('order-left');
+    if (map[name] === 'right') card.classList.add('order-right');
+  });
+}
+
+function setFocus(panelName) {
+  focusedPanel = panelName;
+  dashboard.classList.add('focused');
+  applyOrder(panelName);
+
+  cards.forEach(function (card) {
+    var name = card.dataset.panel;
+    if (name === panelName) {
+      card.classList.add('focus');
+      card.classList.remove('compact');
+    } else {
+      card.classList.remove('focus');
+      card.classList.add('compact');
+    }
+  });
+}
+
+function clearFocus() {
+  focusedPanel = null;
+  dashboard.classList.remove('focused');
+  cards.forEach(function (card) {
+    card.classList.remove('focus', 'compact', 'order-left', 'order-right');
+  });
+}
+
+// Click a card to focus it; click the focused card to unfocus
+cards.forEach(function (card) {
+  card.addEventListener('click', function (e) {
+    // Don't toggle focus when clicking buttons, inputs, etc.
+    if (e.target.closest('button') || e.target.closest('input') || e.target.closest('table') || e.target.closest('a')) {
+      return;
+    }
+
+    var panelName = card.dataset.panel;
+    if (focusedPanel === panelName) {
+      clearFocus();
+    } else {
+      setFocus(panelName);
+    }
+  });
+});
+
+// ── Clock ──
+function updateClock() {
+  var now = new Date();
+  clockTime.textContent = now.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  clockDate.textContent = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+// ── Timer State ──
+var timerState = {
+  totalSeconds: 0,
+  remainingSeconds: 0,
+  intervalId: null,
+  running: false,
+  paused: false
+};
+
+function formatMMSS(totalSec) {
+  var m = Math.floor(totalSec / 60);
+  var s = totalSec % 60;
+  return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+
+function updateTimerUI() {
+  timerDisplay.textContent = formatMMSS(timerState.remainingSeconds);
+
+  var sec = timerState.remainingSeconds;
+  var minutes = Math.floor(sec / 60);
+  var secInMinute = sec % 60;
+
+  // Second hand: 360° / 60s = 6° per second. 0° = 12 o'clock (pointing up)
+  var secAngle = secInMinute * 6;
+  secondHand.setAttribute('transform', 'rotate(' + secAngle + ', 150, 150)');
+
+  // Sub-dial minute hand: one rotation = 60 minutes
+  var minAngle = (minutes % 60) * 6;
+  minuteSubHand.setAttribute('transform', 'rotate(' + minAngle + ', 150, 195)');
+}
+
+function highlightPreset(minutes) {
+  for (var i = 0; i < presetBtns.children.length; i++) {
+    var btn = presetBtns.children[i];
+    if (parseInt(btn.dataset.minutes) === minutes) {
+      btn.classList.add('active');
+    } else {
+      btn.classList.remove('active');
+    }
+  }
+}
+
+function setTimerMinutes(minutes) {
+  stopTimer();
+  timerState.totalSeconds = minutes * 60;
+  timerState.remainingSeconds = minutes * 60;
+  updateTimerUI();
+  highlightPreset(minutes);
+  customInput.value = '';
+}
+
+function stopTimer() {
+  if (timerState.intervalId) {
+    clearInterval(timerState.intervalId);
+    timerState.intervalId = null;
+  }
+  timerState.running = false;
+  timerState.paused = false;
+  timerStartBtn.textContent = 'Start';
+}
+
+function playBeep() {
+  try {
+    var ctx = new (window.AudioContext || window.webkitAudioContext)();
+    var osc = ctx.createOscillator();
+    var gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    gain.gain.setValueAtTime(0.3, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.3);
+  } catch (_) {}
+}
+
+// ═══════════════════════════════════════════
+//  RPG Death — Particle Disintegration
+// ═══════════════════════════════════════════
+var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+var deathOverlay = document.getElementById('death-overlay');
+var particleCanvas = document.getElementById('particle-canvas');
+var pctx = particleCanvas.getContext('2d');
+var particles = [];
+var deathAnimId = null;
+var deathStartTime = 0;
+var deathActive = false;
+var deathTimeout = null;
+
+// ── Noise Functions ──
+var perm = new Uint8Array(512);
+(function initPerm() {
+  var p = [];
+  for (var i = 0; i < 256; i++) p[i] = i;
+  for (var i = 255; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = p[i]; p[i] = p[j]; p[j] = t;
+  }
+  for (var i = 0; i < 512; i++) perm[i] = p[i & 255];
+})();
+
+function fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
+function lerp(a, b, t) { return a + t * (b - a); }
+function grad2d(hash, x, y) {
+  var h = hash & 3;
+  var u = h < 2 ? x : y;
+  var v = h < 2 ? y : x;
+  return ((h & 1) ? -u : u) + ((h & 2) ? -v : v);
+}
+
+function noise2d(x, y) {
+  var X = Math.floor(x) & 255;
+  var Y = Math.floor(y) & 255;
+  var xf = x - Math.floor(x);
+  var yf = y - Math.floor(y);
+  var u = fade(xf);
+  var v = fade(yf);
+  var a = perm[perm[X] + Y];
+  var b = perm[perm[X + 1] + Y];
+  var c = perm[perm[X] + Y + 1];
+  var d = perm[perm[X + 1] + Y + 1];
+  return lerp(lerp(grad2d(a, xf, yf), grad2d(b, xf - 1, yf), u),
+              lerp(grad2d(c, xf, yf - 1), grad2d(d, xf - 1, yf - 1), u), v);
+}
+
+function fbm(x, y, octaves) {
+  var value = 0, amp = 0.5, freq = 1, max = 0;
+  for (var i = 0; i < octaves; i++) {
+    value += amp * noise2d(x * freq, y * freq);
+    max += amp;
+    amp *= 0.5;
+    freq *= 2;
+  }
+  return value / max;
+}
+
+// ── Particle System ──
+function randomColor(base) {
+  // Slight variation around the base color
+  return [
+    Math.min(255, Math.max(0, base[0] + (Math.random() - 0.5) * 40)),
+    Math.min(255, Math.max(0, base[1] + (Math.random() - 0.5) * 40)),
+    Math.min(255, Math.max(0, base[2] + (Math.random() - 0.5) * 40))
+  ];
+}
+
+var cardColors = [
+  [254, 186, 207],  // clock: #febacf
+  [240, 125, 160],  // timer: #f07da0
+  [252, 149, 181]   // tracker: #fc95b5
+];
+
+function captureCardRects() {
+  var rects = [];
+  for (var i = 0; i < cards.length; i++) {
+    var r = cards[i].getBoundingClientRect();
+    rects.push({ left: r.left, top: r.top, width: r.width, height: r.height, name: cards[i].dataset.panel });
+  }
+  return rects;
+}
+
+function spawnParticlesForCard(cardRect, cardIdx, baseDelay) {
+  var w = cardRect.width;
+  var h = cardRect.height;
+  var area = w * h;
+  var count = Math.min(3000, Math.max(600, Math.floor(area / 40)));
+  var colorBase = cardColors[cardIdx];
+
+  // Generate erosion centers (2-4 random points on the card)
+  var erosionCenters = [];
+  var numCenters = 2 + Math.floor(Math.random() * 3);
+  for (var c = 0; c < numCenters; c++) {
+    erosionCenters.push({
+      x: Math.random() * w,
+      y: Math.random() * h
+    });
+  }
+
+  var cx = cardRect.left;
+  var cy = cardRect.top;
+
+  for (var i = 0; i < count; i++) {
+    var px = Math.random() * w;
+    var py = Math.random() * h;
+
+    // Calculate minimum distance to any erosion center
+    var minDist = Infinity;
+    for (var c = 0; c < erosionCenters.length; c++) {
+      var dx = (px - erosionCenters[c].x) / w;
+      var dy = (py - erosionCenters[c].y) / h;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (d < minDist) minDist = d;
+    }
+
+    // Use noise to add organic variation to erosion timing
+    var n = fbm(px / w * 5, py / h * 5, 4);
+    var erosionDelay = minDist * 1.8 + (n * 0.3 + 0.5) * 0.3;
+
+    // Particles at corners have slight extra delay
+    var cornerX = Math.min(px / w, 1 - px / w);
+    var cornerY = Math.min(py / h, 1 - py / h);
+    var cornerFactor = cornerX * cornerY;
+    erosionDelay += cornerFactor * 0.3;
+
+    var color = randomColor(colorBase);
+
+    particles.push({
+      x: cx + px,
+      y: cy + py,
+      ox: cx + px,
+      oy: cy + py,
+      vx: 0,
+      vy: 0,
+      size: 0.8 + Math.random() * 3.5,
+      alpha: 0.85,
+      color: color,
+      erosionDelay: baseDelay + erosionDelay,
+      active: false,
+      cardIdx: cardIdx,
+      angle: Math.random() * Math.PI * 2,
+      rotationSpeed: (Math.random() - 0.5) * 0.1
+    });
+  }
+}
+
+function initParticles() {
+  particles = [];
+  var rects = captureCardRects();
+
+  // Stagger card destruction: clock(0.2s), timer(1.0s), tracker(1.8s)
+  var cardDelays = [0.2, 1.0, 1.8];
+
+  for (var i = 0; i < rects.length; i++) {
+    spawnParticlesForCard(rects[i], i, cardDelays[i]);
+  }
+}
+
+function resizeParticleCanvas() {
+  particleCanvas.width = window.innerWidth;
+  particleCanvas.height = window.innerHeight;
+}
+
+function animateParticles(timestamp) {
+  if (!deathActive) return;
+
+  var elapsed = (timestamp - deathStartTime) / 1000;
+  var allDone = true;
+
+  pctx.clearRect(0, 0, particleCanvas.width, particleCanvas.height);
+
+  for (var i = 0; i < particles.length; i++) {
+    var p = particles[i];
+
+    // Check if it's time for this particle to activate
+    if (!p.active && elapsed >= p.erosionDelay) {
+      p.active = true;
+      // Initial velocity: upward + turbulence
+      var speed = 30 + Math.random() * 80;
+      var angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.8; // mostly upward
+      p.vx = Math.cos(angle) * speed;
+      p.vy = Math.sin(angle) * speed;
+    }
+
+    if (!p.active) {
+      allDone = false;
+      continue;
+    }
+
+    var particleAge = elapsed - p.erosionDelay;
+    var maxLife = 3.5;
+
+    if (particleAge > maxLife) continue;
+
+    // Turbulence using noise
+    var turbX = noise2d(p.x * 0.01, p.y * 0.01 + elapsed * 2) * 2;
+    var turbY = noise2d(p.x * 0.01 + 100, p.y * 0.01 + elapsed * 2) * 2;
+
+    // Update position
+    p.x += (p.vx + turbX) * 0.016;
+    p.y += (p.vy + turbY) * 0.016;
+
+    // Velocity decay and light wind
+    p.vx *= 0.99;
+    p.vy *= 0.995;
+    p.vy -= 0.5; // slight gravity
+
+    // Shrink and fade
+    var lifeProgress = particleAge / maxLife;
+    var fadeIn = Math.min(1, particleAge / 0.3); // quick fade in
+    var fadeOut = 1 - Math.pow(lifeProgress, 2.5);
+    p.alpha = fadeIn * fadeOut * 0.85;
+    p.size = (0.8 + Math.random() * 0.2) * fadeOut * (p.size / (0.8 + Math.random() * 0.2 + 2.5));
+
+    // Rotate
+    p.angle += p.rotationSpeed;
+
+    // Draw particle
+    if (p.alpha > 0.01) {
+      pctx.save();
+      pctx.translate(p.x, p.y);
+      pctx.rotate(p.angle);
+
+      // Glow
+      var glowAlpha = p.alpha * 0.15;
+      if (glowAlpha > 0.001) {
+        pctx.fillStyle = 'rgba(' + p.color[0] + ',' + p.color[1] + ',' + p.color[2] + ',' + glowAlpha + ')';
+        pctx.fillRect(-p.size * 2, -p.size * 2, p.size * 4, p.size * 4);
+      }
+
+      // Main particle (irregular rectangle)
+      pctx.fillStyle = 'rgba(' + p.color[0] + ',' + p.color[1] + ',' + p.color[2] + ',' + p.alpha + ')';
+      pctx.fillRect(-p.size * 0.6, -p.size, p.size * 1.2, p.size * 2);
+
+      pctx.restore();
+      allDone = false;
+    }
+  }
+
+  if (!allDone) {
+    deathAnimId = requestAnimationFrame(animateParticles);
+  } else {
+    // Particles done, clean up
+    deathAnimId = null;
+    pctx.clearRect(0, 0, particleCanvas.width, particleCanvas.height);
+    particles = [];
+    deathActive = false;
+    particleCanvas.classList.remove('active');
+  }
+}
+
+function shakeCards() {
+  for (var i = 0; i < cards.length; i++) {
+    var card = cards[i];
+    card.classList.add('death-card-shake');
+    var delay = i * 0.05;
+    card.style.animationDelay = delay + 's';
+
+    setTimeout(function (c) {
+      c.classList.remove('death-card-shake');
+      c.style.animationDelay = '';
+    }, 150 + delay, card);
+  }
+}
+
+function triggerDeathScreen() {
+  if (deathTimeout) clearTimeout(deathTimeout);
+  if (deathAnimId) cancelAnimationFrame(deathAnimId);
+
+  if (reducedMotion) {
+    // Graceful degradation: simple fade out of dashboard
+    dashboard.style.opacity = '0';
+    dashboard.style.transition = 'opacity 1s ease';
+    deathOverlay.classList.add('active');
+    deathTimeout = setTimeout(dismissDeathScreen, 6000);
+    return;
+  }
+
+  resizeParticleCanvas();
+  particleCanvas.classList.add('active');
+  deathActive = true;
+  deathStartTime = performance.now();
+
+  initParticles();
+  shakeCards();
+
+  // Start particle animation
+  deathAnimId = requestAnimationFrame(animateParticles);
+
+  // Show red vignette after a delay
+  deathOverlay.classList.add('active');
+
+  // Auto-dismiss after 8 seconds
+  deathTimeout = setTimeout(dismissDeathScreen, 8000);
+}
+
+function dismissDeathScreen() {
+  if (deathTimeout) clearTimeout(deathTimeout);
+  if (deathAnimId) cancelAnimationFrame(deathAnimId);
+
+  deathOverlay.classList.remove('active');
+  particleCanvas.classList.remove('active');
+  deathActive = false;
+  particles = [];
+  pctx.clearRect(0, 0, particleCanvas.width, particleCanvas.height);
+
+  if (reducedMotion) {
+    dashboard.style.opacity = '1';
+  }
+}
+
+deathOverlay.addEventListener('click', dismissDeathScreen);
+window.addEventListener('resize', function () {
+  if (deathActive) resizeParticleCanvas();
+});
+
+function notifyTimerDone() {
+  playBeep();
+  triggerDeathScreen();
+  if ('Notification' in window && Notification.permission === 'granted') {
+    new Notification('Time Tracker', { body: 'Countdown finished!' });
+  }
+}
+
+function timerTick() {
+  if (timerState.remainingSeconds <= 0) {
+    stopTimer();
+    timerState.remainingSeconds = 0;
+    updateTimerUI();
+    notifyTimerDone();
+    return;
+  }
+  timerState.remainingSeconds--;
+  updateTimerUI();
+}
+
+function startTimer() {
+  if (timerState.remainingSeconds <= 0) return;
+  stopTimer();
+  timerState.running = true;
+  timerState.intervalId = setInterval(timerTick, 1000);
+  timerStartBtn.textContent = 'Running';
+}
+
+function pauseTimer() {
+  if (!timerState.running) return;
+  stopTimer();
+  timerState.paused = true;
+  timerStartBtn.textContent = 'Resume';
+}
+
+function resetTimer() {
+  stopTimer();
+  timerState.remainingSeconds = timerState.totalSeconds;
+  updateTimerUI();
+}
+
+presetBtns.addEventListener('click', function (e) {
+  if (e.target.tagName === 'BUTTON') {
+    setTimerMinutes(parseInt(e.target.dataset.minutes));
+  }
+});
+
+customInput.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') {
+    var val = parseInt(customInput.value);
+    if (val && val > 0) setTimerMinutes(val);
+  }
+});
+
+timerStartBtn.addEventListener('click', function (e) {
+  e.stopPropagation();
+  if (timerState.paused && !timerState.running) {
+    startTimer();
+  } else if (!timerState.running) {
+    if (timerState.totalSeconds === 0 && customInput.value) {
+      var val = parseInt(customInput.value);
+      if (val && val > 0) setTimerMinutes(val);
+    }
+    if (timerState.totalSeconds > 0) startTimer();
+  }
+});
+
+timerPauseBtn.addEventListener('click', function (e) { e.stopPropagation(); pauseTimer(); });
+timerResetBtn.addEventListener('click', function (e) { e.stopPropagation(); resetTimer(); });
+
+setTimerMinutes(5);
+
+// ── Tracker ──
+var tracking = false;
+var trackStart = null;
+var trackInterval = null;
+
+function getSessions() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+  catch (_) { return []; }
+}
+
+function saveSessions(sessions) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+}
+
+function formatDuration(ms) {
+  var totalSec = Math.floor(ms / 1000);
+  var h = Math.floor(totalSec / 3600);
+  var m = Math.floor((totalSec % 3600) / 60);
+  var s = totalSec % 60;
+  if (h > 0) return h + 'h ' + m + 'm ' + s + 's';
+  if (m > 0) return m + 'm ' + s + 's';
+  return s + 's';
+}
+
+function formatDurationShort(ms) {
+  var totalSec = Math.floor(ms / 1000);
+  var h = Math.floor(totalSec / 3600);
+  var m = Math.floor((totalSec % 3600) / 60);
+  if (h > 0) return h + 'h ' + m + 'm';
+  return m + 'm';
+}
+
+function formatTime(date) {
+  return date.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function formatDate(date) {
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function getWeekStart() {
+  var now = new Date();
+  var day = now.getDay();
+  var diff = now.getDate() - day + (day === 0 ? -6 : 1);
+  var monday = new Date(now.getFullYear(), now.getMonth(), diff);
+  monday.setHours(0, 0, 0, 0);
+  return monday;
+}
+
+function getTodayStart() {
+  var now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+function calcStats(sessions) {
+  var todayStart = getTodayStart().getTime();
+  var weekStart = getWeekStart().getTime();
+  var todayMs = 0, weekMs = 0;
+  for (var i = 0; i < sessions.length; i++) {
+    if (sessions[i].startTime >= weekStart) weekMs += sessions[i].durationMs;
+    if (sessions[i].startTime >= todayStart) todayMs += sessions[i].durationMs;
+  }
+  return { todayMs: todayMs, weekMs: weekMs };
+}
+
+function renderHistory() {
+  var sessions = getSessions();
+  historyBody.innerHTML = '';
+  if (sessions.length === 0) {
+    historyBody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#4b5563;padding:16px;">No sessions yet</td></tr>';
+  }
+  var reversed = sessions.slice().reverse().slice(0, 50);
+  for (var i = 0; i < reversed.length; i++) {
+    var s = reversed[i];
+    var tr = document.createElement('tr');
+    tr.innerHTML =
+      '<td>' + formatDate(new Date(s.date)) + '</td>' +
+      '<td>' + formatTime(new Date(s.startTime)) + '</td>' +
+      '<td>' + (s.endTime ? formatTime(new Date(s.endTime)) : '\u2014') + '</td>' +
+      '<td>' + formatDuration(s.durationMs) + '</td>';
+    historyBody.appendChild(tr);
+  }
+  var stats = calcStats(sessions);
+  statToday.textContent = formatDurationShort(stats.todayMs);
+  statWeek.textContent = formatDurationShort(stats.weekMs);
+}
+
+function updateTrackerElapsed() {
+  if (!trackStart) return;
+  var elapsed = Date.now() - trackStart.getTime();
+  var totalSec = Math.floor(elapsed / 1000);
+  var h = Math.floor(totalSec / 3600);
+  var m = Math.floor((totalSec % 3600) / 60);
+  var s = totalSec % 60;
+  trackerElapsed.textContent =
+    String(h).padStart(2, '0') + ':' +
+    String(m).padStart(2, '0') + ':' +
+    String(s).padStart(2, '0');
+}
+
+function startTracking() {
+  tracking = true;
+  trackStart = new Date();
+  trackerToggle.textContent = 'Stop';
+  trackerToggle.className = 'btn btn-danger';
+  trackerStatus.textContent = 'Recording';
+  trackerStatus.className = 'tracker-status running';
+  trackerElapsed.textContent = '00:00:00';
+  trackInterval = setInterval(updateTrackerElapsed, 200);
+}
+
+function stopTracking() {
+  if (!tracking || !trackStart) return;
+  tracking = false;
+  clearInterval(trackInterval);
+  trackInterval = null;
+  var endTime = new Date();
+  var durationMs = endTime.getTime() - trackStart.getTime();
+  var sessions = getSessions();
+  sessions.push({
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    date: trackStart.toISOString(),
+    startTime: trackStart.getTime(),
+    endTime: endTime.getTime(),
+    durationMs: durationMs
+  });
+  saveSessions(sessions);
+  trackerToggle.textContent = 'Start';
+  trackerToggle.className = 'btn btn-primary';
+  trackerStatus.textContent = 'Stopped';
+  trackerStatus.className = 'tracker-status stopped';
+  trackStart = null;
+  renderHistory();
+}
+
+trackerToggle.addEventListener('click', function (e) {
+  e.stopPropagation();
+  if (tracking) stopTracking();
+  else startTracking();
+});
+
+document.getElementById('clear-history').addEventListener('click', function (e) {
+  e.stopPropagation();
+  if (confirm('Clear all session history? This cannot be undone.')) {
+    localStorage.removeItem(STORAGE_KEY);
+    renderHistory();
+  }
+});
+
+// Request notification permission on first interaction
+document.addEventListener('click', function () {
+  if ('Notification' in window && Notification.permission === 'default') {
+    Notification.requestPermission();
+  }
+}, { once: true });
+
+renderHistory();
+</script>
+</body>
+</html>
