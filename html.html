@@ -1,0 +1,2202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智能 PDF 阅读器 — AI 驱动</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-primary: #0f0f14;
+    --bg-secondary: #16161e;
+    --bg-tertiary: #1e1e2a;
+    --bg-card: #1a1a26;
+    --bg-hover: #252536;
+    --accent: #6c5ce7;
+    --accent-light: #a29bfe;
+    --accent-glow: rgba(108, 92, 231, 0.3);
+    --green: #00cec9;
+    --green-glow: rgba(0, 206, 201, 0.3);
+    --orange: #fdcb6e;
+    --pink: #fd79a8;
+    --blue: #74b9ff;
+    --text-primary: #e8e8f0;
+    --text-secondary: #9090a8;
+    --text-muted: #5a5a72;
+    --border: rgba(255,255,255,0.06);
+    --border-light: rgba(255,255,255,0.1);
+    --shadow: 0 8px 32px rgba(0,0,0,0.4);
+    --radius: 12px;
+    --radius-sm: 8px;
+    --radius-lg: 16px;
+    --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Inter', 'Noto Sans SC', -apple-system, sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    overflow: hidden;
+    height: 100vh;
+  }
+
+  /* ===== LAYOUT ===== */
+  .app-container {
+    display: flex;
+    height: 100vh;
+    position: relative;
+  }
+
+  /* ===== LEFT SIDEBAR ===== */
+  .sidebar-left {
+    width: 64px;
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px 0;
+    gap: 4px;
+    z-index: 100;
+    flex-shrink: 0;
+  }
+
+  .sidebar-logo {
+    width: 40px;
+    height: 40px;
+    background: linear-gradient(135deg, var(--accent), var(--green));
+    border-radius: var(--radius);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 20px;
+    cursor: pointer;
+    transition: var(--transition);
+  }
+  .sidebar-logo:hover { transform: scale(1.1); }
+
+  .sidebar-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius);
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition);
+    position: relative;
+    font-size: 20px;
+  }
+  .sidebar-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+  .sidebar-btn.active {
+    background: var(--accent);
+    color: white;
+    box-shadow: 0 4px 15px var(--accent-glow);
+  }
+  .sidebar-btn .tooltip {
+    position: absolute;
+    left: 56px;
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: var(--transition);
+    border: 1px solid var(--border-light);
+    z-index: 1000;
+  }
+  .sidebar-btn:hover .tooltip { opacity: 1; }
+
+  .sidebar-spacer { flex: 1; }
+
+  /* ===== PANELS (Bookmarks, Notes, etc.) ===== */
+  .panel {
+    width: 320px;
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--border);
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .panel.active { display: flex; }
+
+  .panel-header {
+    padding: 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .panel-header h3 {
+    font-size: 15px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .panel-header .badge {
+    background: var(--accent);
+    color: white;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    font-weight: 500;
+  }
+
+  .panel-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+  }
+
+  .panel-body::-webkit-scrollbar { width: 4px; }
+  .panel-body::-webkit-scrollbar-track { background: transparent; }
+  .panel-body::-webkit-scrollbar-thumb { background: var(--text-muted); border-radius: 4px; }
+
+  /* Note Items */
+  .note-item {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: var(--transition);
+    position: relative;
+    overflow: hidden;
+  }
+  .note-item::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+  }
+  .note-item.highlight-yellow::before { background: var(--orange); }
+  .note-item.highlight-green::before { background: var(--green); }
+  .note-item.highlight-blue::before { background: var(--blue); }
+  .note-item.highlight-pink::before { background: var(--pink); }
+
+  .note-item:hover {
+    border-color: var(--border-light);
+    background: var(--bg-hover);
+  }
+  .note-item .note-text {
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--text-primary);
+    margin-bottom: 8px;
+  }
+  .note-item .note-comment {
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-style: italic;
+    margin-bottom: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+  .note-item .note-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .note-item .note-delete {
+    opacity: 0;
+    transition: var(--transition);
+    cursor: pointer;
+    color: var(--pink);
+    font-size: 14px;
+  }
+  .note-item:hover .note-delete { opacity: 1; }
+
+  /* ===== MAIN CONTENT ===== */
+  .main-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-width: 0;
+  }
+
+  /* Toolbar */
+  .toolbar {
+    height: 56px;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px;
+    border-right: 1px solid var(--border);
+    height: 32px;
+  }
+  .toolbar-group:last-child { border-right: none; }
+
+  .tool-btn {
+    height: 34px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 12px;
+    font-family: inherit;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: var(--transition);
+    white-space: nowrap;
+  }
+  .tool-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+    border-color: var(--border-light);
+  }
+  .tool-btn.active {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent);
+  }
+  .tool-btn.ai-btn {
+    background: linear-gradient(135deg, var(--accent), #8b5cf6);
+    color: white;
+    border: none;
+    font-weight: 500;
+  }
+  .tool-btn.ai-btn:hover {
+    box-shadow: 0 4px 15px var(--accent-glow);
+    transform: translateY(-1px);
+  }
+
+  .toolbar-spacer { flex: 1; }
+
+  .page-info {
+    font-size: 13px;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .page-info input {
+    width: 48px;
+    height: 30px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    text-align: center;
+    font-size: 13px;
+    font-family: inherit;
+  }
+  .page-info input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  /* PDF Viewer */
+  .pdf-viewer-container {
+    flex: 1;
+    overflow: auto;
+    display: flex;
+    justify-content: center;
+    padding: 30px;
+    background: var(--bg-primary);
+    position: relative;
+  }
+  .pdf-viewer-container::-webkit-scrollbar { width: 8px; }
+  .pdf-viewer-container::-webkit-scrollbar-track { background: transparent; }
+  .pdf-viewer-container::-webkit-scrollbar-thumb {
+    background: var(--bg-tertiary);
+    border-radius: 4px;
+  }
+
+  .pdf-page-wrapper {
+    position: relative;
+    margin-bottom: 20px;
+    box-shadow: var(--shadow);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .pdf-page {
+    background: white;
+    color: #333;
+    padding: 72px 80px;
+    min-height: 1056px;
+    width: 816px;
+    font-size: 15px;
+    line-height: 1.8;
+    position: relative;
+    user-select: text;
+  }
+
+  .pdf-page h1 {
+    font-size: 28px;
+    font-weight: 700;
+    color: #111;
+    margin-bottom: 8px;
+    line-height: 1.3;
+  }
+  .pdf-page h2 {
+    font-size: 22px;
+    font-weight: 600;
+    color: #222;
+    margin-top: 32px;
+    margin-bottom: 12px;
+    line-height: 1.4;
+  }
+  .pdf-page h3 {
+    font-size: 18px;
+    font-weight: 600;
+    color: #333;
+    margin-top: 24px;
+    margin-bottom: 8px;
+  }
+  .pdf-page p {
+    margin-bottom: 14px;
+    text-align: justify;
+  }
+  .pdf-page .author {
+    font-size: 14px;
+    color: #666;
+    margin-bottom: 24px;
+  }
+  .pdf-page .abstract {
+    background: #f8f9fa;
+    border-left: 4px solid #6c5ce7;
+    padding: 16px 20px;
+    margin: 20px 0;
+    border-radius: 0 8px 8px 0;
+    font-size: 14px;
+    color: #555;
+    line-height: 1.7;
+  }
+
+  /* Highlights */
+  .highlight-overlay {
+    position: absolute;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  mark.hl {
+    background: transparent;
+    position: relative;
+    border-radius: 3px;
+    padding: 2px 0;
+    cursor: pointer;
+    pointer-events: all;
+  }
+  mark.hl-yellow { background: rgba(253, 203, 110, 0.35); }
+  mark.hl-green { background: rgba(0, 206, 201, 0.3); }
+  mark.hl-blue { background: rgba(116, 185, 255, 0.35); }
+  mark.hl-pink { background: rgba(253, 121, 168, 0.3); }
+  mark.hl:hover { filter: brightness(1.2); }
+
+  /* Selection popup */
+  .selection-popup {
+    position: absolute;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius);
+    padding: 6px;
+    display: none;
+    gap: 4px;
+    z-index: 500;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+    animation: popIn 0.2s ease;
+  }
+  .selection-popup.visible { display: flex; }
+
+  @keyframes popIn {
+    from { opacity: 0; transform: translateY(8px) scale(0.95); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .sel-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-sm);
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    transition: var(--transition);
+  }
+  .sel-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+  .sel-btn.color-yellow { color: var(--orange); }
+  .sel-btn.color-green { color: var(--green); }
+  .sel-btn.color-blue { color: var(--blue); }
+  .sel-btn.color-pink { color: var(--pink); }
+  .sel-btn .sel-label {
+    font-size: 11px;
+    margin-left: 4px;
+  }
+
+  .sel-divider {
+    width: 1px;
+    background: var(--border-light);
+    margin: 4px 2px;
+  }
+
+  /* ===== RIGHT PANEL — AI Chat ===== */
+  .ai-panel {
+    width: 400px;
+    background: var(--bg-secondary);
+    border-left: 1px solid var(--border);
+    display: none;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  .ai-panel.active { display: flex; }
+
+  .ai-panel-header {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .ai-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius);
+    background: linear-gradient(135deg, var(--accent), var(--green));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+
+  .ai-panel-header .ai-info h4 {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .ai-panel-header .ai-info p {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .ai-tabs {
+    display: flex;
+    padding: 12px 20px 0;
+    gap: 4px;
+  }
+  .ai-tab {
+    flex: 1;
+    padding: 8px 0;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-muted);
+    border: none;
+    background: none;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: var(--transition);
+    font-family: inherit;
+  }
+  .ai-tab:hover { color: var(--text-secondary); }
+  .ai-tab.active {
+    color: var(--accent-light);
+    border-bottom-color: var(--accent);
+  }
+
+  .ai-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 20px;
+  }
+  .ai-content::-webkit-scrollbar { width: 4px; }
+  .ai-content::-webkit-scrollbar-thumb { background: var(--text-muted); border-radius: 4px; }
+
+  .ai-section { display: none; }
+  .ai-section.active { display: block; }
+
+  /* Chat messages */
+  .chat-messages {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .chat-msg {
+    display: flex;
+    gap: 10px;
+    animation: msgIn 0.3s ease;
+  }
+  @keyframes msgIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .chat-msg.user { flex-direction: row-reverse; }
+
+  .msg-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: var(--radius-sm);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+  .chat-msg.assistant .msg-avatar {
+    background: linear-gradient(135deg, var(--accent), var(--green));
+  }
+  .chat-msg.user .msg-avatar {
+    background: var(--bg-hover);
+    color: var(--text-secondary);
+  }
+
+  .msg-bubble {
+    max-width: 85%;
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .chat-msg.assistant .msg-bubble {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+  }
+  .chat-msg.user .msg-bubble {
+    background: var(--accent);
+    color: white;
+  }
+
+  .msg-bubble p { margin-bottom: 8px; }
+  .msg-bubble p:last-child { margin-bottom: 0; }
+  .msg-bubble strong { color: var(--accent-light); }
+  .chat-msg.user .msg-bubble strong { color: white; }
+
+  .typing-indicator {
+    display: flex;
+    gap: 4px;
+    padding: 8px 0;
+  }
+  .typing-indicator span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    animation: typing 1.4s infinite;
+  }
+  .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+  .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes typing {
+    0%, 60%, 100% { opacity: 0.3; transform: scale(0.8); }
+    30% { opacity: 1; transform: scale(1); }
+  }
+
+  /* Summary Section */
+  .summary-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .summary-card h4 {
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .summary-card p, .summary-card li {
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--text-secondary);
+  }
+  .summary-card ul {
+    padding-left: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .summary-card ul li::marker {
+    color: var(--accent);
+  }
+
+  /* Translation Section */
+  .translate-input-group {
+    margin-bottom: 16px;
+  }
+  .translate-textarea {
+    width: 100%;
+    min-height: 100px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    padding: 14px;
+    font-size: 13px;
+    font-family: inherit;
+    line-height: 1.6;
+    resize: vertical;
+  }
+  .translate-textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .translate-result {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    min-height: 80px;
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--text-secondary);
+  }
+  .lang-selector {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .lang-selector select {
+    flex: 1;
+    height: 36px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 12px;
+    padding: 0 10px;
+    cursor: pointer;
+  }
+  .lang-selector select:focus { outline: none; border-color: var(--accent); }
+  .lang-arrow { color: var(--text-muted); font-size: 16px; }
+
+  .translate-btn {
+    width: 100%;
+    height: 40px;
+    border-radius: var(--radius-sm);
+    border: none;
+    background: linear-gradient(135deg, var(--accent), #8b5cf6);
+    color: white;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    margin-top: 10px;
+    transition: var(--transition);
+  }
+  .translate-btn:hover {
+    box-shadow: 0 4px 15px var(--accent-glow);
+    transform: translateY(-1px);
+  }
+
+  /* Chat Input */
+  .ai-input-area {
+    padding: 16px 20px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-secondary);
+  }
+
+  .quick-actions {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .quick-action {
+    padding: 5px 12px;
+    border-radius: 99px;
+    border: 1px solid var(--border);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-size: 11px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: var(--transition);
+    white-space: nowrap;
+  }
+  .quick-action:hover {
+    background: var(--bg-hover);
+    border-color: var(--accent);
+    color: var(--accent-light);
+  }
+
+  .chat-input-row {
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+  }
+
+  .chat-input {
+    flex: 1;
+    min-height: 40px;
+    max-height: 120px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    padding: 10px 14px;
+    font-size: 13px;
+    font-family: inherit;
+    line-height: 1.5;
+    resize: none;
+  }
+  .chat-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+  }
+  .chat-input::placeholder { color: var(--text-muted); }
+
+  .send-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius);
+    border: none;
+    background: linear-gradient(135deg, var(--accent), #8b5cf6);
+    color: white;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    transition: var(--transition);
+    flex-shrink: 0;
+  }
+  .send-btn:hover {
+    box-shadow: 0 4px 15px var(--accent-glow);
+    transform: translateY(-1px);
+  }
+
+  /* ===== WELCOME OVERLAY ===== */
+  .welcome-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(10px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    animation: fadeIn 0.3s ease;
+  }
+  .welcome-overlay.hidden { display: none; }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .welcome-card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-lg);
+    padding: 48px;
+    max-width: 520px;
+    width: 90%;
+    text-align: center;
+    box-shadow: 0 25px 60px rgba(0,0,0,0.5);
+    animation: slideUp 0.4s ease;
+  }
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .welcome-icon {
+    width: 72px;
+    height: 72px;
+    background: linear-gradient(135deg, var(--accent), var(--green));
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    margin: 0 auto 24px;
+    box-shadow: 0 8px 30px var(--accent-glow);
+  }
+
+  .welcome-card h2 {
+    font-size: 24px;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .welcome-card p {
+    font-size: 14px;
+    color: var(--text-secondary);
+    line-height: 1.7;
+    margin-bottom: 28px;
+  }
+
+  .upload-zone {
+    border: 2px dashed var(--border-light);
+    border-radius: var(--radius);
+    padding: 40px 20px;
+    cursor: pointer;
+    transition: var(--transition);
+    margin-bottom: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  .upload-zone:hover {
+    border-color: var(--accent);
+    background: rgba(108, 92, 231, 0.05);
+  }
+  .upload-zone .upload-icon {
+    font-size: 40px;
+    margin-bottom: 12px;
+    display: block;
+  }
+  .upload-zone .upload-text {
+    font-size: 14px;
+    color: var(--text-secondary);
+  }
+  .upload-zone .upload-hint {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 6px;
+  }
+  .upload-zone input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .demo-btn {
+    width: 100%;
+    padding: 14px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 14px;
+    cursor: pointer;
+    transition: var(--transition);
+  }
+  .demo-btn:hover {
+    background: var(--bg-hover);
+    border-color: var(--accent);
+  }
+
+  /* ===== FLOATING TRANSLATION TOOLTIP ===== */
+  .float-translate {
+    position: absolute;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius);
+    padding: 14px 18px;
+    max-width: 360px;
+    z-index: 600;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+    display: none;
+    animation: popIn 0.2s ease;
+  }
+  .float-translate.visible { display: block; }
+  .float-translate .ft-label {
+    font-size: 11px;
+    color: var(--accent-light);
+    font-weight: 500;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .float-translate .ft-text {
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--text-primary);
+  }
+
+  /* ===== STATUS BAR ===== */
+  .status-bar {
+    height: 28px;
+    background: var(--bg-secondary);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    font-size: 11px;
+    color: var(--text-muted);
+    gap: 16px;
+    flex-shrink: 0;
+  }
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 6px var(--green-glow);
+  }
+  .status-spacer { flex: 1; }
+
+  /* ===== ADD NOTE MODAL ===== */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    backdrop-filter: blur(5px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 8000;
+  }
+  .modal-overlay.visible { display: flex; }
+
+  .modal {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-lg);
+    padding: 28px;
+    width: 420px;
+    max-width: 90%;
+    box-shadow: 0 25px 60px rgba(0,0,0,0.5);
+    animation: slideUp 0.3s ease;
+  }
+  .modal h3 {
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .modal .highlighted-text-preview {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--text-secondary);
+    margin-bottom: 14px;
+    max-height: 80px;
+    overflow: hidden;
+  }
+  .modal textarea {
+    width: 100%;
+    min-height: 80px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    padding: 12px;
+    font-size: 13px;
+    font-family: inherit;
+    line-height: 1.6;
+    resize: vertical;
+    margin-bottom: 16px;
+  }
+  .modal textarea:focus { outline: none; border-color: var(--accent); }
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .modal-btn {
+    padding: 8px 20px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    transition: var(--transition);
+  }
+  .modal-btn:hover { background: var(--bg-hover); }
+  .modal-btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: white;
+  }
+  .modal-btn.primary:hover {
+    box-shadow: 0 4px 15px var(--accent-glow);
+  }
+
+  /* Color picker in selection */
+  .color-options {
+    display: flex;
+    gap: 4px;
+  }
+  .color-dot {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: var(--transition);
+  }
+  .color-dot:hover { transform: scale(1.2); }
+  .color-dot.c-yellow { background: var(--orange); }
+  .color-dot.c-green { background: var(--green); }
+  .color-dot.c-blue { background: var(--blue); }
+  .color-dot.c-pink { background: var(--pink); }
+
+  /* ===== EMPTY STATE ===== */
+  .empty-state {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--text-muted);
+  }
+  .empty-state .empty-icon {
+    font-size: 40px;
+    margin-bottom: 12px;
+    display: block;
+    opacity: 0.5;
+  }
+  .empty-state p {
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  /* ===== LOADING ===== */
+  .ai-loading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    padding: 12px 0;
+  }
+  .ai-loading .spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ===== TOAST ===== */
+  .toast-container {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .toast {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius);
+    padding: 12px 20px;
+    font-size: 13px;
+    color: var(--text-primary);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+    animation: slideIn 0.3s ease;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(30px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  .toast.success { border-left: 3px solid var(--green); }
+  .toast.info { border-left: 3px solid var(--accent); }
+
+  /* ===== RESPONSIVE ===== */
+  @media (max-width: 1200px) {
+    .ai-panel { width: 340px; }
+    .panel { width: 280px; }
+  }
+  @media (max-width: 900px) {
+    .ai-panel { width: 100%; position: fixed; right: 0; top: 0; bottom: 0; z-index: 200; }
+    .panel { width: 100%; position: fixed; left: 64px; top: 0; bottom: 0; z-index: 200; }
+    .pdf-page { width: 100%; min-width: 0; padding: 40px 30px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Welcome Overlay -->
+<div class="welcome-overlay" id="welcomeOverlay">
+  <div class="welcome-card">
+    <div class="welcome-icon">📄</div>
+    <h2>智能 PDF 阅读器</h2>
+    <p>AI 驱动的沉浸式阅读体验。高亮笔记、智能翻译、一键总结、文档对话，让阅读更高效。</p>
+    <div class="upload-zone" id="uploadZone">
+      <span class="upload-icon">📁</span>
+      <div class="upload-text">拖拽 PDF 文件到此处，或点击上传</div>
+      <div class="upload-hint">支持 .pdf 格式，最大 50MB</div>
+      <input type="file" accept=".pdf" id="fileInput">
+    </div>
+    <button class="demo-btn" id="demoBtn">✨ 使用示例文档体验</button>
+  </div>
+</div>
+
+<!-- Toast Container -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- Add Note Modal -->
+<div class="modal-overlay" id="noteModal">
+  <div class="modal">
+    <h3>📝 添加笔记</h3>
+    <div class="highlighted-text-preview" id="notePreview"></div>
+    <textarea id="noteComment" placeholder="写下你的想法..."></textarea>
+    <div class="modal-actions">
+      <button class="modal-btn" onclick="closeNoteModal()">取消</button>
+      <button class="modal-btn primary" onclick="saveNote()">保存笔记</button>
+    </div>
+  </div>
+</div>
+
+<!-- App Container -->
+<div class="app-container">
+  <!-- Left Sidebar -->
+  <nav class="sidebar-left">
+    <div class="sidebar-logo" title="智能PDF阅读器">AI</div>
+
+    <button class="sidebar-btn" id="btnOutline" onclick="togglePanel('outline')">
+      <span>☰</span>
+      <span class="tooltip">文档大纲</span>
+    </button>
+    <button class="sidebar-btn" id="btnNotes" onclick="togglePanel('notes')">
+      <span>📝</span>
+      <span class="tooltip">高亮 & 笔记</span>
+    </button>
+    <button class="sidebar-btn" id="btnBookmarks" onclick="togglePanel('bookmarks')">
+      <span>🔖</span>
+      <span class="tooltip">书签</span>
+    </button>
+
+    <div class="sidebar-spacer"></div>
+
+    <button class="sidebar-btn" id="btnAI" onclick="toggleAI()">
+      <span>🤖</span>
+      <span class="tooltip">AI 助手</span>
+    </button>
+    <button class="sidebar-btn" onclick="showToast('设置功能开发中', 'info')">
+      <span>⚙️</span>
+      <span class="tooltip">设置</span>
+    </button>
+  </nav>
+
+  <!-- Outline Panel -->
+  <aside class="panel" id="panelOutline">
+    <div class="panel-header">
+      <h3>☰ 文档大纲</h3>
+    </div>
+    <div class="panel-body" id="outlineList"></div>
+  </aside>
+
+  <!-- Notes Panel -->
+  <aside class="panel" id="panelNotes">
+    <div class="panel-header">
+      <h3>📝 高亮 & 笔记 <span class="badge" id="notesCount">0</span></h3>
+    </div>
+    <div class="panel-body" id="notesList">
+      <div class="empty-state">
+        <span class="empty-icon">📋</span>
+        <p>选中文字即可高亮标注<br>所有笔记将在此展示</p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bookmarks Panel -->
+  <aside class="panel" id="panelBookmarks">
+    <div class="panel-header">
+      <h3>🔖 书签 <span class="badge" id="bookmarksCount">0</span></h3>
+    </div>
+    <div class="panel-body" id="bookmarksList">
+      <div class="empty-state">
+        <span class="empty-icon">🔖</span>
+        <p>点击工具栏书签按钮<br>保存当前阅读位置</p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main-content">
+    <!-- Toolbar -->
+    <div class="toolbar">
+      <div class="toolbar-group">
+        <button class="tool-btn" onclick="prevPage()" title="上一页">◀</button>
+        <div class="page-info">
+          <input type="number" id="pageInput" value="1" min="1" max="1">
+          <span>/ <span id="totalPages">1</span> 页</span>
+        </div>
+        <button class="tool-btn" onclick="nextPage()" title="下一页">▶</button>
+      </div>
+
+      <div class="toolbar-group">
+        <button class="tool-btn" onclick="zoomOut()" title="缩小">➖</button>
+        <span style="font-size:12px;color:var(--text-secondary)" id="zoomLevel">100%</span>
+        <button class="tool-btn" onclick="zoomIn()" title="放大">➕</button>
+      </div>
+
+      <div class="toolbar-group">
+        <button class="tool-btn" id="bookmarkBtn" onclick="toggleBookmark()">🔖 书签</button>
+      </div>
+
+      <div class="toolbar-spacer"></div>
+
+      <div class="toolbar-group" style="border-right:none;">
+        <button class="tool-btn ai-btn" onclick="triggerSummary()">✨ 智能总结</button>
+        <button class="tool-btn ai-btn" onclick="triggerAI()">💬 AI 对话</button>
+      </div>
+    </div>
+
+    <!-- PDF Viewer -->
+    <div class="pdf-viewer-container" id="pdfViewer">
+      <div class="pdf-page-wrapper">
+        <div class="pdf-page" id="pdfContent">
+          <div class="empty-state" style="padding-top:200px;">
+            <span class="empty-icon" style="font-size:60px;">📄</span>
+            <p style="font-size:16px;margin-top:8px;">请上传 PDF 文件或加载示例文档</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Selection Popup -->
+      <div class="selection-popup" id="selectionPopup">
+        <button class="sel-btn color-yellow" onclick="highlightSelection('yellow')" title="黄色高亮">🟡</button>
+        <button class="sel-btn color-green" onclick="highlightSelection('green')" title="绿色高亮">🟢</button>
+        <button class="sel-btn color-blue" onclick="highlightSelection('blue')" title="蓝色高亮">🔵</button>
+        <button class="sel-btn color-pink" onclick="highlightSelection('pink')" title="粉色高亮">🩷</button>
+        <div class="sel-divider"></div>
+        <button class="sel-btn" onclick="addNoteFromSelection()" title="添加笔记">📝</button>
+        <button class="sel-btn" onclick="translateSelection()" title="翻译选中文字">🌐</button>
+        <button class="sel-btn" onclick="askAIAboutSelection()" title="AI 解读">🤖</button>
+      </div>
+
+      <!-- Float Translate -->
+      <div class="float-translate" id="floatTranslate">
+        <div class="ft-label">🌐 翻译结果</div>
+        <div class="ft-text" id="floatTranslateText"></div>
+      </div>
+    </div>
+
+    <!-- Status Bar -->
+    <div class="status-bar">
+      <span class="status-dot"></span>
+      <span>AI 已就绪</span>
+      <span class="status-spacer"></span>
+      <span id="wordCount">字数: 0</span>
+      <span>|</span>
+      <span id="readTime">预计阅读: 0 分钟</span>
+    </div>
+  </main>
+
+  <!-- AI Panel -->
+  <aside class="ai-panel" id="aiPanel">
+    <div class="ai-panel-header">
+      <div class="ai-avatar">🤖</div>
+      <div class="ai-info">
+        <h4>AI 阅读助手</h4>
+        <p>基于文档内容的智能问答</p>
+      </div>
+    </div>
+
+    <div class="ai-tabs">
+      <button class="ai-tab active" onclick="switchAITab('chat')">💬 对话</button>
+      <button class="ai-tab" onclick="switchAITab('summary')">📋 总结</button>
+      <button class="ai-tab" onclick="switchAITab('translate')">🌐 翻译</button>
+    </div>
+
+    <div class="ai-content">
+      <!-- Chat Section -->
+      <div class="ai-section active" id="sectionChat">
+        <div class="chat-messages" id="chatMessages">
+          <div class="chat-msg assistant">
+            <div class="msg-avatar">🤖</div>
+            <div class="msg-bubble">
+              <p>你好！我是你的 AI 阅读助手 👋</p>
+              <p>我已经阅读并理解了当前文档的内容。你可以向我提问任何与文档相关的问题，例如：</p>
+              <p>• 这篇文档的核心观点是什么？<br>• 帮我解释第三段的概念<br>• 作者的主要论据有哪些？<br>• 用简单的话总结这一节</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Summary Section -->
+      <div class="ai-section" id="sectionSummary">
+        <div id="summaryContent">
+          <div class="empty-state">
+            <span class="empty-icon">📋</span>
+            <p>点击工具栏「智能总结」按钮<br>AI 将自动生成文档摘要</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Translate Section -->
+      <div class="ai-section" id="sectionTranslate">
+        <div class="lang-selector">
+          <select id="sourceLang">
+            <option value="en">English</option>
+            <option value="zh" selected>中文</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+          </select>
+          <span class="lang-arrow">⇄</span>
+          <select id="targetLang">
+            <option value="en" selected>English</option>
+            <option value="zh">中文</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+          </select>
+        </div>
+        <div class="translate-input-group">
+          <textarea class="translate-textarea" id="translateInput" placeholder="输入要翻译的文本，或选中文档中的文字..."></textarea>
+        </div>
+        <button class="translate-btn" onclick="doTranslate()">🌐 开始翻译</button>
+        <div style="margin-top:14px;">
+          <div class="translate-result" id="translateResult">翻译结果将在此显示...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chat Input -->
+    <div class="ai-input-area">
+      <div class="quick-actions">
+        <button class="quick-action" onclick="quickAsk('总结本文核心观点')">总结核心观点</button>
+        <button class="quick-action" onclick="quickAsk('解释关键术语')">解释关键术语</button>
+        <button class="quick-action" onclick="quickAsk('列出主要论据')">列出主要论据</button>
+        <button class="quick-action" onclick="quickAsk('这篇文章有什么局限性？')">分析局限性</button>
+      </div>
+      <div class="chat-input-row">
+        <textarea class="chat-input" id="chatInput" placeholder="输入问题，与文档对话..." rows="1"></textarea>
+        <button class="send-btn" onclick="sendMessage()">➤</button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+// ===== STATE =====
+const state = {
+  currentPage: 1,
+  totalPages: 1,
+  zoom: 100,
+  notes: [],
+  bookmarks: new Set(),
+  activePanel: null,
+  aiActive: false,
+  currentSelection: null,
+  selectedColor: 'yellow',
+  documentText: '',
+  documentTitle: '',
+  isDemo: false
+};
+
+// ===== DEMO DOCUMENT =====
+const DEMO_DOC = {
+  title: 'Attention Is All You Need',
+  author: 'Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit 等 — Google Brain, Google Research, University of Toronto',
+  sections: [
+    { type: 'h1', text: 'Attention Is All You Need' },
+    { type: 'author', text: 'Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Łukasz Kaiser, Illia Polosukhin' },
+    { type: 'abstract', text: '主流的序列转录模型基于复杂的循环或卷积神经网络，采用编码器-解码器结构。性能最优的模型还通过注意力机制连接编码器和解码器。本文提出了一种全新的简单网络架构——Transformer，完全基于注意力机制，摒弃了循环和卷积结构。实验表明，该模型在质量上显著优于现有模型，同时具有更高的并行性，训练时间大幅缩短。' },
+    { type: 'h2', text: '1. 引言' },
+    { type: 'p', text: '循环神经网络（RNN），特别是长短期记忆网络（LSTM）和门控循环单元（GRU），已被确立为序列建模和转录问题的最先进方法，如语言建模和机器翻译。众多研究不断推动着循环语言模型和编码器-解码器架构的边界。' },
+    { type: 'p', text: '循环模型通常沿输入和输出序列的符号位置进行计算，将位置映射为序列中索引 t 的隐藏状态 ht。这种固有的顺序特性阻碍了训练样本内的并行化，在更长的序列长度下变得至关重要，因为内存限制限制了样本间的批处理。' },
+    { type: 'p', text: '注意力机制已成为各种序列建模和转录任务中不可或缺的组成部分，允许对依赖关系进行建模而不考虑它们在输入或输出序列中的距离。然而，在除少数情况外的所有情况下，这种注意力机制都是与循环网络结合使用的。' },
+    { type: 'h2', text: '2. 背景与相关工作' },
+    { type: 'p', text: '减少顺序计算的目标构成了扩展神经 GPU（Extended Neural GPU）、字节网（ByteNet）和 ConvS2S 的基础，它们都使用卷积神经网络作为基本构建块，并行计算所有输入和输出位置的隐藏表示。在这些模型中，关联来自两个任意输入或输出位置的信号所需的操作数量随距离增长，对于 ConvS2S 呈对数增长，对于 ByteNet 呈线性增长。这使得学习远距离位置之间的依赖关系变得更加困难。' },
+    { type: 'p', text: '在 Transformer 中，这一数量被减少到常数，尽管代价是由于用注意力加权位置的平均化导致有效分辨率降低，我们用多头注意力来抵消这一效应。自注意力（Self-attention），有时也称为内部注意力（intra-attention），是一种将单个序列的不同位置相关联以计算序列表示的注意力机制。' },
+    { type: 'h2', text: '3. 模型架构' },
+    { type: 'h3', text: '3.1 编码器-解码器总体结构' },
+    { type: 'p', text: 'Transformer 遵循编码器-解码器的总体结构，使用堆叠的自注意力和逐点全连接层。编码器将符号表示的输入序列 (x₁, ..., xₙ) 映射为连续表示序列 z = (z₁, ..., zₙ)。给定 z，解码器逐个生成输出序列 (y₁, ..., yₘ)，每次一个元素。在每个步骤中，模型都是自回归的，消耗先前生成的符号作为生成下一个符号时的额外输入。' },
+    { type: 'h3', text: '3.2 注意力机制' },
+    { type: 'p', text: '注意力函数可以描述为将查询（query）和一组键值对（key-value pairs）映射到输出，其中查询、键、值和输出都是向量。输出被计算为值的加权和，其中分配给每个值的权重由查询与对应键的相似性函数计算得出。我们将此称为"缩放点积注意力"（Scaled Dot-Product Attention）。' },
+    { type: 'p', text: '多头注意力允许模型同时关注来自不同表示子空间在不同位置的信息。使用单个注意力函数会将信息平均化，从而阻止这种能力。我们发现将缩放点积注意力并行执行 h 次（即多头）是有益的，每个头使用不同的学习到的线性投影。' },
+    { type: 'h3', text: '3.3 前馈网络' },
+    { type: 'p', text: '除了注意力子层之外，编码器和解码器中的每个层还包含一个完全连接的前馈网络，该网络分别且相同地应用于每个位置。它由两个线性变换组成，中间有一个 ReLU 激活函数。虽然不同层的线性变换参数不同，但它们在位置之间共享参数。' },
+    { type: 'h2', text: '4. 训练' },
+    { type: 'p', text: '本节将介绍 Transformer 的训练方案。我们在标准的 WMT 2014 英德翻译数据集（约 450 万句子对）和 WMT 2014 英法翻译数据集（3600 万句子对）上训练模型。使用字节对编码（BPE）进行分词，共享源语言和目标语言的词汇表。' },
+    { type: 'p', text: '我们使用 Adam 优化器进行训练，学习率在前 warmup_steps 个步骤中线性增加，然后按步骤数的平方根倒数成比例地衰减。使用标签平滑（label smoothing），值为 ε = 0.1，这会增加困惑度（perplexity），但提高了准确率和 BLEU 分数。' },
+    { type: 'h2', text: '5. 实验结果' },
+    { type: 'p', text: '在 WMT 2014 英德翻译任务中，Transformer（大模型）以 28.4 的 BLEU 分数超越了包括集成模型在内的所有之前发布的模型，提升了 2 个 BLEU 以上。训练该模型在 8 个 P100 GPU 上耗时 3.5 天，训练成本仅为之前最佳模型的一小部分。' },
+    { type: 'p', text: '在 WMT 2014 英法翻译任务中，Transformer 大模型取得了 41.0 的 BLEU 分数，以单模型最先进结果超越了所有已发布模型，训练成本仅为之前最佳模型的 1/4。' },
+    { type: 'h2', text: '6. 结论' },
+    { type: 'p', text: '在本文中，我们提出了 Transformer，这是第一个完全基于注意力机制的序列转录模型，用多头自注意力取代了编码器-解码器架构中常用的循环层。对于翻译任务，Transformer 可以显著更快地训练，在 WMT 2014 英德和英法翻译任务上达到了新的最先进结果。我们对 Transformer 的未来充满期待，计划将其应用于涉及文本以外输入和输出模态的任务，如图像、音频和视频。' }
+  ]
+};
+
+// ===== INITIALIZATION =====
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('demoBtn').addEventListener('click', loadDemo);
+  document.getElementById('fileInput').addEventListener('change', handleFileUpload);
+  document.getElementById('chatInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  // Auto-resize chat input
+  document.getElementById('chatInput').addEventListener('input', function() {
+    this.style.height = 'auto';
+    this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+  });
+
+  // Selection handling
+  document.addEventListener('mouseup', handleTextSelection);
+  document.addEventListener('mousedown', (e) => {
+    if (!e.target.closest('.selection-popup') && !e.target.closest('.float-translate')) {
+      hideSelectionPopup();
+      hideFloatTranslate();
+    }
+  });
+
+  // Page input
+  document.getElementById('pageInput').addEventListener('change', function() {
+    let p = parseInt(this.value);
+    if (p >= 1 && p <= state.totalPages) {
+      state.currentPage = p;
+      this.value = p;
+    }
+  });
+});
+
+// ===== FILE HANDLING =====
+function handleFileUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  showToast(`正在加载: ${file.name}`, 'info');
+  // For actual PDF parsing, we'd use PDF.js
+  // Here we show the demo as a placeholder
+  setTimeout(() => {
+    loadDemo();
+    showToast(`已加载: ${file.name}`, 'success');
+  }, 500);
+}
+
+function loadDemo() {
+  document.getElementById('welcomeOverlay').classList.add('hidden');
+  state.isDemo = true;
+  state.documentTitle = DEMO_DOC.title;
+  renderDocument(DEMO_DOC);
+  generateOutline(DEMO_DOC);
+  updateWordCount();
+  showToast('示例文档已加载: Attention Is All You Need', 'success');
+}
+
+// ===== RENDER DOCUMENT =====
+function renderDocument(doc) {
+  const container = document.getElementById('pdfContent');
+  container.innerHTML = '';
+
+  doc.sections.forEach((section, idx) => {
+    const el = document.createElement(
+      section.type === 'h1' ? 'h1' :
+      section.type === 'h2' ? 'h2' :
+      section.type === 'h3' ? 'h3' :
+      section.type === 'author' ? 'div' :
+      section.type === 'abstract' ? 'div' : 'p'
+    );
+    if (section.type === 'author') el.className = 'author';
+    if (section.type === 'abstract') el.className = 'abstract';
+    el.textContent = section.text;
+    el.dataset.section = idx;
+    container.appendChild(el);
+  });
+
+  state.documentText = doc.sections.map(s => s.text).join('\n');
+}
+
+// ===== OUTLINE =====
+function generateOutline(doc) {
+  const list = document.getElementById('outlineList');
+  list.innerHTML = '';
+  doc.sections.filter(s => s.type.startsWith('h')).forEach((section, i) => {
+    const item = document.createElement('div');
+    item.style.cssText = `
+      padding: 10px 14px; cursor: pointer; border-radius: var(--radius-sm);
+      font-size: 13px; color: var(--text-secondary); transition: var(--transition);
+      margin-bottom: 2px; padding-left: ${section.type === 'h1' ? 14 : section.type === 'h2' ? 28 : 42}px;
+    `;
+    item.textContent = section.text;
+    item.addEventListener('mouseenter', () => item.style.background = 'var(--bg-hover)');
+    item.addEventListener('mouseleave', () => item.style.background = 'transparent');
+    item.addEventListener('click', () => {
+      const target = document.querySelector(`[data-section="${doc.sections.indexOf(section)}"]`);
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    list.appendChild(item);
+  });
+}
+
+// ===== TEXT SELECTION & HIGHLIGHT =====
+function handleTextSelection(e) {
+  const sel = window.getSelection();
+  const text = sel.toString().trim();
+
+  if (text.length > 1) {
+    const range = sel.getRangeAt(0);
+    const rect = range.getBoundingClientRect();
+    const viewerRect = document.getElementById('pdfViewer').getBoundingClientRect();
+
+    state.currentSelection = {
+      text: text,
+      range: range.cloneRange()
+    };
+
+    const popup = document.getElementById('selectionPopup');
+    popup.style.left = (rect.left - viewerRect.left + rect.width / 2 - popup.offsetWidth / 2) + 'px';
+    popup.style.top = (rect.top - viewerRect.top - 50 + document.getElementById('pdfViewer').scrollTop) + 'px';
+    popup.classList.add('visible');
+  } else {
+    hideSelectionPopup();
+  }
+}
+
+function hideSelectionPopup() {
+  document.getElementById('selectionPopup').classList.remove('visible');
+}
+
+function hideFloatTranslate() {
+  document.getElementById('floatTranslate').classList.remove('visible');
+}
+
+function highlightSelection(color) {
+  if (!state.currentSelection) return;
+
+  const range = state.currentSelection.range;
+  const mark = document.createElement('mark');
+  mark.className = `hl hl-${color}`;
+  mark.dataset.noteId = Date.now();
+
+  try {
+    range.surroundContents(mark);
+  } catch(e) {
+    // If range spans multiple elements
+    const text = range.toString();
+    mark.textContent = text;
+    range.deleteContents();
+    range.insertNode(mark);
+  }
+
+  const note = {
+    id: mark.dataset.noteId,
+    text: state.currentSelection.text,
+    color: color,
+    comment: '',
+    page: state.currentPage,
+    time: new Date().toLocaleString('zh-CN')
+  };
+  state.notes.push(note);
+  updateNotesPanel();
+  hideSelectionPopup();
+  window.getSelection().removeAllRanges();
+  showToast('高亮已添加', 'success');
+}
+
+function addNoteFromSelection() {
+  if (!state.currentSelection) return;
+  document.getElementById('notePreview').textContent = state.currentSelection.text;
+  document.getElementById('noteComment').value = '';
+  document.getElementById('noteModal').classList.add('visible');
+  hideSelectionPopup();
+}
+
+function closeNoteModal() {
+  document.getElementById('noteModal').classList.remove('visible');
+}
+
+function saveNote() {
+  const text = document.getElementById('notePreview').textContent;
+  const comment = document.getElementById('noteComment').value;
+  const colors = ['yellow', 'green', 'blue', 'pink'];
+  const color = colors[state.notes.length % colors.length];
+
+  // Also highlight the text
+  if (state.currentSelection) {
+    const range = state.currentSelection.range;
+    const mark = document.createElement('mark');
+    mark.className = `hl hl-${color}`;
+    mark.dataset.noteId = Date.now();
+    try {
+      range.surroundContents(mark);
+    } catch(e) {
+      mark.textContent = range.toString();
+      range.deleteContents();
+      range.insertNode(mark);
+    }
+  }
+
+  const note = {
+    id: Date.now().toString(),
+    text: text,
+    color: color,
+    comment: comment,
+    page: state.currentPage,
+    time: new Date().toLocaleString('zh-CN')
+  };
+  state.notes.push(note);
+  updateNotesPanel();
+  closeNoteModal();
+  window.getSelection().removeAllRanges();
+  showToast('笔记已保存', 'success');
+}
+
+function updateNotesPanel() {
+  const list = document.getElementById('notesList');
+  const count = document.getElementById('notesCount');
+  count.textContent = state.notes.length;
+
+  if (state.notes.length === 0) {
+    list.innerHTML = `
+      <div class="empty-state">
+        <span class="empty-icon">📋</span>
+        <p>选中文字即可高亮标注<br>所有笔记将在此展示</p>
+      </div>`;
+    return;
+  }
+
+  list.innerHTML = state.notes.map(note => `
+    <div class="note-item highlight-${note.color}" data-id="${note.id}">
+      <div class="note-text">"${note.text.substring(0, 120)}${note.text.length > 120 ? '...' : ''}"</div>
+      ${note.comment ? `<div class="note-comment">💭 ${note.comment}</div>` : ''}
+      <div class="note-meta">
+        <span>第 ${note.page} 页 · ${note.time}</span>
+        <span class="note-delete" onclick="deleteNote('${note.id}')">✕</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function deleteNote(id) {
+  state.notes = state.notes.filter(n => n.id !== id);
+  // Remove highlight from document
+  const mark = document.querySelector(`[data-note-id="${id}"]`);
+  if (mark) {
+    const parent = mark.parentNode;
+    parent.replaceChild(document.createTextNode(mark.textContent), mark);
+    parent.normalize();
+  }
+  updateNotesPanel();
+  showToast('笔记已删除', 'info');
+}
+
+// ===== TRANSLATE =====
+function translateSelection() {
+  if (!state.currentSelection) return;
+  const text = state.currentSelection.text;
+  hideSelectionPopup();
+  hideFloatTranslate();
+
+  // Show translation in AI panel
+  state.aiActive = true;
+  document.getElementById('aiPanel').classList.add('active');
+  document.getElementById('btnAI').classList.add('active');
+  switchAITab('translate');
+  document.getElementById('translateInput').value = text;
+  doTranslate();
+}
+
+const TRANSLATIONS = {
+  '循环神经网络': 'Recurrent Neural Networks (RNN)',
+  '注意力机制': 'Attention Mechanism',
+  '编码器-解码器': 'Encoder-Decoder',
+  '自注意力': 'Self-Attention',
+  '多头注意力': 'Multi-Head Attention',
+  '前馈网络': 'Feed-Forward Network',
+  '序列转录': 'Sequence Transduction',
+  '并行性': 'Parallelism',
+  '长短期记忆网络': 'Long Short-Term Memory (LSTM)',
+  '门控循环单元': 'Gated Recurrent Unit (GRU)',
+};
+
+function doTranslate() {
+  const input = document.getElementById('translateInput').value.trim();
+  if (!input) return;
+
+  const result = document.getElementById('translateResult');
+  result.innerHTML = '<div class="ai-loading"><div class="spinner"></div>正在翻译...</div>';
+
+  setTimeout(() => {
+    let translated = input;
+    // Smart translation simulation
+    Object.keys(TRANSLATIONS).forEach(key => {
+      translated = translated.replace(new RegExp(key, 'g'), TRANSLATIONS[key]);
+    });
+
+    // Generic translation simulation
+    const translations = {
+      '主流的序列转录模型基于复杂的循环或卷积神经网络': 'The dominant sequence transduction models are based on complex recurrent or convolutional neural networks',
+      '本文提出了一种全新的简单网络架构': 'In this work, we propose a new simple network architecture',
+      '完全基于注意力机制': 'based solely on attention mechanisms',
+      '摒弃了循环和卷积结构': 'dispensing with recurrence and convolutions entirely',
+      '该模型在质量上显著优于现有模型': 'the models are superior in quality',
+      '同时具有更高的并行性': 'while being more parallelizable',
+      '训练时间大幅缩短': 'and requiring significantly less time to train',
+    };
+
+    for (const [zh, en] of Object.entries(translations)) {
+      if (input.includes(zh.substring(0, 10))) {
+        translated = en;
+        break;
+      }
+    }
+
+    // If no match, create a plausible translation
+    if (translated === input) {
+      translated = `[Translation] ${input}\n\nThis passage discusses key concepts in neural network architecture, specifically focusing on the Transformer model's approach to sequence processing through attention mechanisms rather than traditional recurrent structures.`;
+    }
+
+    result.innerHTML = `<p style="color:var(--text-primary);line-height:1.7;">${translated}</p>`;
+  }, 800 + Math.random() * 600);
+}
+
+// ===== AI CHAT =====
+function sendMessage() {
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+
+  addChatMessage('user', text);
+  input.value = '';
+  input.style.height = 'auto';
+
+  // Show typing
+  const typingId = showTyping();
+
+  setTimeout(() => {
+    removeTyping(typingId);
+    const response = generateAIResponse(text);
+    addChatMessage('assistant', response);
+  }, 1000 + Math.random() * 1500);
+}
+
+function quickAsk(question) {
+  document.getElementById('chatInput').value = question;
+  switchAITab('chat');
+  sendMessage();
+}
+
+function addChatMessage(role, content) {
+  const container = document.getElementById('chatMessages');
+  const msg = document.createElement('div');
+  msg.className = `chat-msg ${role}`;
+
+  const formattedContent = content
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\n/g, '<br>')
+    .replace(/• /g, '&bull; ');
+
+  msg.innerHTML = `
+    <div class="msg-avatar">${role === 'assistant' ? '🤖' : '👤'}</div>
+    <div class="msg-bubble"><p>${formattedContent}</p></div>
+  `;
+  container.appendChild(msg);
+  container.scrollTop = container.scrollHeight;
+
+  // Scroll the AI content area
+  const aiContent = document.querySelector('.ai-content');
+  aiContent.scrollTop = aiContent.scrollHeight;
+}
+
+function showTyping() {
+  const container = document.getElementById('chatMessages');
+  const typing = document.createElement('div');
+  const id = 'typing-' + Date.now();
+  typing.id = id;
+  typing.className = 'chat-msg assistant';
+  typing.innerHTML = `
+    <div class="msg-avatar">🤖</div>
+    <div class="msg-bubble">
+      <div class="typing-indicator">
+        <span></span><span></span><span></span>
+      </div>
+    </div>
+  `;
+  container.appendChild(typing);
+  const aiContent = document.querySelector('.ai-content');
+  aiContent.scrollTop = aiContent.scrollHeight;
+  return id;
+}
+
+function removeTyping(id) {
+  const el = document.getElementById(id);
+  if (el) el.remove();
+}
+
+function generateAIResponse(question) {
+  const q = question.toLowerCase();
+
+  if (q.includes('核心观点') || q.includes('总结') || q.includes('概述') || q.includes('主要')) {
+    return `**本文核心观点：**
+
+本文提出了 **Transformer** 架构，这是第一个完全基于注意力机制的序列转录模型。主要贡献包括：
+
+• **创新架构**：用多头自注意力机制替代了传统的循环和卷积结构
+• **高效并行**：消除了顺序计算的依赖，大幅提升训练效率
+• **卓越性能**：在 WMT 2014 英德翻译任务上达到 28.4 BLEU，英法翻译达到 41.0 BLEU
+• **成本优势**：训练成本仅为之前最佳模型的一小部分
+
+这篇论文彻底改变了 NLP 领域的技术范式，是 GPT、BERT 等现代大语言模型的基石。`;
+  }
+
+  if (q.includes('注意力') || q.includes('attention')) {
+    return `**注意力机制详解：**
+
+Transformer 中使用了三种类型的注意力机制：
+
+**1. 缩放点积注意力 (Scaled Dot-Product Attention)**
+将查询(Q)和键(K)做点积运算，除以 √dₖ 进行缩放，再通过 Softmax 获得权重，最后加权求和值(V)。公式为：Attention(Q,K,V) = softmax(QKᵀ/√dₖ)V
+
+**2. 多头注意力 (Multi-Head Attention)**
+将 Q、K、V 分别线性投影 h 次到不同子空间，并行执行注意力计算后拼接结果。这使模型能同时关注不同位置的不同表示子空间信息。
+
+**3. 三种应用场景**
+• 编码器自注意力：Q、K、V 来自编码器前一层
+• 解码器自注意力：仅关注当前及之前的位置（掩码机制）
+• 交叉注意力：Q 来自解码器，K 和 V 来自编码器`;
+  }
+
+  if (q.includes('论据') || q.includes('证据') || q.includes('实验')) {
+    return `**主要实验论据：**
+
+**1. 翻译性能突破**
+• WMT 2014 英德翻译：28.4 BLEU（超越所有模型 2+ BLEU）
+• WMT 2014 英法翻译：41.0 BLEU（单模型 SOTA）
+
+**2. 训练效率优势**
+• 在 8 个 P100 GPU 上仅需 3.5 天
+• 训练成本为之前最佳模型的 1/4
+
+**3. 架构分析实验**
+• 注意力头数量对性能的影响（最优 h=8）
+• 键向量维度 dₖ 减小会降低模型质量
+• 位置编码优于学习到的位置嵌入
+• 标签平滑（ε=0.1）提高 BLEU 分数
+
+**4. 泛化能力验证**
+• 在英语成分句法分析任务上也表现出色
+• 证明了 Transformer 具有良好的跨任务泛化能力`;
+  }
+
+  if (q.includes('局限') || q.includes('不足') || q.includes('缺点')) {
+    return `**文章潜在局限性分析：**
+
+**1. 计算复杂度**
+• 自注意力的复杂度为 O(n²·d)，对于超长序列（如整本书）计算代价很高
+• 这限制了模型处理长文档的能力
+
+**2. 位置信息**
+• 缺乏循环和卷积结构意味着模型没有内置的位置感知
+• 需要额外的位置编码方案，可能不够灵活
+
+**3. 实验范围**
+• 主要在机器翻译任务上验证
+• 对于生成式任务、对话等场景的适用性尚未充分探索
+
+**4. 可解释性**
+• 多头注意力虽然提供了一定可解释性
+• 但各注意力头的具体功能和交互机制仍不够清晰
+
+值得注意的是，后续研究（如 Longformer、BigBird 等）已经在很大程度上解决了长序列问题。`;
+  }
+
+  if (q.includes('术语') || q.includes('解释') || q.includes('概念')) {
+    return `**关键术语解释：**
+
+• **Transformer**: 本文提出的网络架构，完全基于注意力机制，无循环或卷积结构
+
+• **Self-Attention (自注意力)**: 序列中每个位置关注所有其他位置以计算表示的机制
+
+• **Multi-Head Attention (多头注意力)**: 将注意力并行执行多次，每次使用不同的投影参数
+
+• **Position-wise FFN**: 位置级前馈网络，对每个位置独立应用相同的两层全连接网络
+
+• **Positional Encoding (位置编码)**: 用正弦和余弦函数为模型提供序列位置信息
+
+• **Layer Normalization**: 层归一化，在每个子层输出后应用，稳定训练过程
+
+• **Label Smoothing**: 标签平滑技术，防止模型过度自信，提高泛化能力
+
+• **BPE (Byte Pair Encoding)**: 字节对编码，一种子词分词方法`;
+  }
+
+  if (q.includes('翻译') && (q.includes('选中') || q.includes('选'))) {
+    return `让我为你翻译选中的文本内容。请在左侧翻译面板中查看翻译结果，或者直接在对话中告诉我你想翻译的具体文字。`;
+  }
+
+  // Default response
+  const responses = [
+    `这是一个很好的问题！基于文档内容，**Transformer 架构**的关键创新在于用多头自注意力完全替代了循环结构。\n\n文中指出，这种设计使模型能够：\n• 消除顺序计算依赖，实现高度并行化\n• 将任意位置间的关联路径缩短到 O(1)\n• 通过多头机制捕获不同子空间的信息\n\n这些特性使 Transformer 在翻译质量和训练效率上都取得了突破性进展。`,
+
+    `根据文档分析，**${question.substring(0, 20)}** 这个问题涉及到论文的核心思想。\n\n作者强调了几个关键点：\n• 传统的 RNN/LSTM 模型存在顺序计算瓶颈\n• 注意力机制虽好，但之前总与循环网络结合使用\n• Transformer 证明了纯注意力模型的可行性和优越性\n\n这一发现对后续 NLP 研究产生了深远影响。`,
+
+    `从论文中可以看出，关于 **${question.substring(0, 15)}** 的讨论主要集中在模型架构设计和实验验证两个方面。\n\n**架构层面：**\n编码器由 6 层堆叠组成，每层包含多头自注意力和前馈网络两个子层，使用残差连接和层归一化。\n\n**实验层面：**\n在多个标准数据集上进行了全面的消融实验，验证了每个设计选择的有效性。最终模型以较低的训练成本取得了突破性结果。`
+  ];
+
+  return responses[Math.floor(Math.random() * responses.length)];
+}
+
+// ===== SUMMARY =====
+function triggerSummary() {
+  state.aiActive = true;
+  document.getElementById('aiPanel').classList.add('active');
+  document.getElementById('btnAI').classList.add('active');
+  switchAITab('summary');
+
+  const container = document.getElementById('summaryContent');
+  container.innerHTML = '<div class="ai-loading"><div class="spinner"></div>AI 正在分析文档...</div>';
+
+  setTimeout(() => {
+    container.innerHTML = `
+      <div class="summary-card">
+        <h4>📄 文档概览</h4>
+        <p><strong>${DEMO_DOC.title}</strong> 是 2017 年发表的里程碑论文，提出了 Transformer 架构——一种完全基于注意力机制的序列转录模型，取代了传统的循环和卷积方法。</p>
+      </div>
+      <div class="summary-card">
+        <h4>🎯 核心贡献</h4>
+        <ul>
+          <li>提出完全基于注意力机制的 Transformer 架构</li>
+          <li>引入多头自注意力机制，提升信息捕获能力</li>
+          <li>使用位置编码解决序列顺序问题</li>
+          <li>在机器翻译任务上取得 SOTA 结果</li>
+        </ul>
+      </div>
+      <div class="summary-card">
+        <h4>📊 关键数据</h4>
+        <ul>
+          <li>英德翻译 BLEU: <strong>28.4</strong> (提升 2+ BLEU)</li>
+          <li>英法翻译 BLEU: <strong>41.0</strong> (单模型 SOTA)</li>
+          <li>训练时间: <strong>3.5 天</strong> (8×P100 GPU)</li>
+          <li>训练成本: 之前最佳模型的 <strong>1/4</strong></li>
+        </ul>
+      </div>
+      <div class="summary-card">
+        <h4>💡 深远影响</h4>
+        <p>Transformer 架构奠定了现代大语言模型的基础。GPT 系列、BERT、T5 等模型均源自 Transformer，深刻改变了 NLP 乃至计算机视觉等领域的技术范式。</p>
+      </div>
+      <div class="summary-card">
+        <h4>📑 章节结构</h4>
+        <ul>
+          <li>引言 — 研究背景与动机</li>
+          <li>背景与相关工作 — 现有方法回顾</li>
+          <li>模型架构 — Transformer 详细设计</li>
+          <li>训练 — 训练策略与细节</li>
+          <li>实验结果 — 性能对比与分析</li>
+          <li>结论 — 总结与展望</li>
+        </ul>
+      </div>
+    `;
+    showToast('文档总结已生成', 'success');
+  }, 1500);
+}
+
+// ===== AI TRIGGER =====
+function triggerAI() {
+  state.aiActive = true;
+  document.getElementById('aiPanel').classList.add('active');
+  document.getElementById('btnAI').classList.add('active');
+  switchAITab('chat');
+  document.getElementById('chatInput').focus();
+}
+
+function askAIAboutSelection() {
+  if (!state.currentSelection) return;
+  const text = state.currentSelection.text;
+  hideSelectionPopup();
+
+  triggerAI();
+
+  setTimeout(() => {
+    const question = `请帮我解读这段文字："${text.substring(0, 80)}${text.length > 80 ? '...' : ''}"`;
+    document.getElementById('chatInput').value = question;
+    sendMessage();
+  }, 300);
+}
+
+// ===== PANELS =====
+function togglePanel(name) {
+  const panels = { outline: 'panelOutline', notes: 'panelNotes', bookmarks: 'panelBookmarks' };
+  const btns = { outline: 'btnOutline', notes: 'btnNotes', bookmarks: 'btnBookmarks' };
+
+  // Close AI panel if open
+  if (state.aiActive) {
+    state.aiActive = false;
+    document.getElementById('aiPanel').classList.remove('active');
+    document.getElementById('btnAI').classList.remove('active');
+  }
+
+  if (state.activePanel === name) {
+    document.getElementById(panels[name]).classList.remove('active');
+    document.getElementById(btns[name]).classList.remove('active');
+    state.activePanel = null;
+  } else {
+    Object.values(panels).forEach(p => document.getElementById(p).classList.remove('active'));
+    Object.values(btns).forEach(b => document.getElementById(b).classList.remove('active'));
+    document.getElementById(panels[name]).classList.add('active');
+    document.getElementById(btns[name]).classList.add('active');
+    state.activePanel = name;
+  }
+}
+
+function toggleAI() {
+  state.aiActive = !state.aiActive;
+  document.getElementById('aiPanel').classList.toggle('active', state.aiActive);
+  document.getElementById('btnAI').classList.toggle('active', state.aiActive);
+
+  if (state.aiActive) {
+    // Close left panel
+    if (state.activePanel) {
+      togglePanel(state.activePanel);
+    }
+  }
+}
+
+function switchAITab(tab) {
+  document.querySelectorAll('.ai-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.ai-section').forEach(s => s.classList.remove('active'));
+
+  const tabs = { chat: 0, summary: 1, translate: 2 };
+  const sections = { chat: 'sectionChat', summary: 'sectionSummary', translate: 'sectionTranslate' };
+
+  document.querySelectorAll('.ai-tab')[tabs[tab]].classList.add('active');
+  document.getElementById(sections[tab]).classList.add('active');
+}
+
+// ===== BOOKMARKS =====
+function toggleBookmark() {
+  const page = state.currentPage;
+  if (state.bookmarks.has(page)) {
+    state.bookmarks.delete(page);
+    showToast(`已移除第 ${page} 页书签`, 'info');
+  } else {
+    state.bookmarks.add(page);
+    showToast(`已添加第 ${page} 页书签`, 'success');
+  }
+  updateBookmarksPanel();
+  document.getElementById('bookmarkBtn').classList.toggle('active', state.bookmarks.has(page));
+}
+
+function updateBookmarksPanel() {
+  const list = document.getElementById('bookmarksList');
+  const count = document.getElementById('bookmarksCount');
+  count.textContent = state.bookmarks.size;
+
+  if (state.bookmarks.size === 0) {
+    list.innerHTML = `<div class="empty-state"><span class="empty-icon">🔖</span><p>点击工具栏书签按钮<br>保存当前阅读位置</p></div>`;
+    return;
+  }
+
+  list.innerHTML = Array.from(state.bookmarks).sort((a,b) => a-b).map(page => `
+    <div class="note-item highlight-blue" style="cursor:pointer;" onclick="goToPage(${page})">
+      <div class="note-text">📍 第 ${page} 页</div>
+      <div class="note-meta">
+        <span>点击跳转</span>
+        <span class="note-delete" onclick="event.stopPropagation();removeBookmark(${page})">✕</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function removeBookmark(page) {
+  state.bookmarks.delete(page);
+  updateBookmarksPanel();
+}
+
+// ===== NAVIGATION =====
+function prevPage() {
+  if (state.currentPage > 1) {
+    state.currentPage--;
+    document.getElementById('pageInput').value = state.currentPage;
+    showToast(`第 ${state.currentPage} 页`, 'info');
+  }
+}
+
+function nextPage() {
+  if (state.currentPage < state.totalPages) {
+    state.currentPage++;
+    document.getElementById('pageInput').value = state.currentPage;
+    showToast(`第 ${state.currentPage} 页`, 'info');
+  }
+}
+
+function goToPage(page) {
+  state.currentPage = page;
+  document.getElementById('pageInput').value = page;
+}
+
+// ===== ZOOM =====
+function zoomIn() {
+  if (state.zoom < 200) {
+    state.zoom += 10;
+    applyZoom();
+  }
+}
+
+function zoomOut() {
+  if (state.zoom > 50) {
+    state.zoom -= 10;
+    applyZoom();
+  }
+}
+
+function applyZoom() {
+  document.getElementById('zoomLevel').textContent = state.zoom + '%';
+  document.querySelector('.pdf-page-wrapper').style.transform = `scale(${state.zoom / 100})`;
+  document.querySelector('.pdf-page-wrapper').style.transformOrigin = 'top center';
+}
+
+// ===== UTILS =====
+function updateWordCount() {
+  const text = state.documentText;
+  const chars = text.replace(/\s/g, '').length;
+  document.getElementById('wordCount').textContent = `字数: ${chars.toLocaleString()}`;
+  const minutes = Math.ceil(chars / 400);
+  document.getElementById('readTime').textContent = `预计阅读: ${minutes} 分钟`;
+}
+
+function showToast(message, type = 'info') {
+  const container = document.getElementById('toastContainer');
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  toast.innerHTML = `${type === 'success' ? '✅' : 'ℹ️'} ${message}`;
+  container.appendChild(toast);
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    toast.style.transform = 'translateX(30px)';
+    toast.style.transition = 'all 0.3s ease';
+    setTimeout(() => toast.remove(), 300);
+  }, 2500);
+}
+</script>
+</body>
+</html>
